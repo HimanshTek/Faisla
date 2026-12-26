@@ -1,0 +1,99 @@
+{
+  "group": {"name": "Shanti Heights", "lang": "hi-IN"},
+  "title": "December society meeting",
+  "held_on": "2026-12-20",
+  "members": [
+    {"name": "Meena Kulkarni", "lang": "hi-IN", "about": "Secretary, flat 201", "voice": "roopa_hi_conversational"},
+    {"name": "Suresh Gowda", "lang": "kn-IN", "about": "Ground floor, looks after the pump room", "voice": "chetan_kn_conversation"},
+    {"name": "Farida Shaikh", "lang": "en-IN", "about": "Flat 402, tenant", "voice": "zarina_en_conversation"},
+    {"name": "Raman Iyer", "lang": "ta-IN", "about": "Flat 304, uses a wheelchair", "voice": "dev_en_conversational"}
+  ],
+  "lines": [
+    [0, "hi-IN", "सब आ गए? चलिए शुरू करते हैं। मैं मीना, आज की मीटिंग मैं चला रही हूँ।"],
+    [0, "hi-IN", "पहली बात, lift. पिछले महीने चार बार बंद हुई है।"],
+    [3, "en-IN", "Raman here. I use a wheelchair, so when the lift stops I cannot leave my flat."],
+    [1, "kn-IN", "ನಾನು ಸುರೇಶ್. ಲಿಫ್ಟ್ ರಿಪೇರಿ ಮಾಡಿಸೋಣ. ಕಂಪನಿಯವರು 18,000 ರೂಪಾಯಿ ಹೇಳಿದ್ದಾರೆ."],
+    [2, "en-IN", "Farida from 402. That is fine, but please take two more quotes before we pay."],
+    [0, "hi-IN", "ठीक है, lift की मरम्मत करवाएँगे, 18,000 रुपये तक। सब सहमत हैं?"],
+    [3, "en-IN", "Yes, agreed."],
+    [1, "kn-IN", "ಹೌದು, ಒಪ್ಪಿಗೆ."],
+    [2, "en-IN", "Agreed. I will get the two quotes by Friday."],
+    [0, "hi-IN", "अब maintenance. मैं चाहती हूँ कि जनवरी से 2,500 की जगह 3,000 रुपये हो।"],
+    [1, "kn-IN", "ಇಲ್ಲ, 500 ರೂಪಾಯಿ ಜಾಸ್ತಿ ಆಯ್ತು. ನಾನು ಒಪ್ಪಲ್ಲ."],
+    [2, "en-IN", "Rent is already high. I don't agree either.", "overlap"],
+    [0, "hi-IN", "अच्छा, इस पर अभी फ़ैसला नहीं हुआ। अगली बार हिसाब दिखाकर बात करेंगे।"],
+    [3, "en-IN", "Meena, can you share the accounts before that?"],
+    [0, "hi-IN", "हाँ, मैं 5 जनवरी तक हिसाब WhatsApp group में डाल दूँगी।"],
+    [1, "kn-IN", "ಪಂಪ್ ಸರ್ವಿಸ್ ಮುಗಿದಿದೆ, ಕಳೆದ ವಾರ ಮಾಡಿಸಿದೆ."],
+    [0, "hi-IN", "बढ़िया। सीढ़ियों की light अभी बाकी है, electrician नहीं आया।"],
+    [3, "en-IN", "What about parking for visitors?"],
+    [2, "en-IN", "Let us talk about it next month, it is getting late."],
+    [0, "hi-IN", "ठीक है, parking अगली मीटिंग में। सबको धन्यवाद।"]
+  ],
+  "earlier": {
+    "title": "From the register", "held_on": "2026-11-22",
+    "lines": ["22 नवंबर, सोसाइटी मीटिंग", "सुरेश: पंप की सर्विस करवाना", "मीना: सीढ़ियों की लाइट के लिए electrician बुलाना"],
+    "promises": [
+      {"member": 1, "task": "Get the water pump serviced", "first": 2, "last": 2},
+      {"member": 0, "task": "Call an electrician for the stair lights", "first": 3, "last": 3}
+    ]
+  },
+  "expected": {
+    "points": [["Repair the lift, up to ₹18,000, after two more quotes", "agreed"],
+               ["Raise monthly maintenance from ₹2,500 to ₹3,000 from January", "disputed"],
+               ["Visitor parking", "open"]],
+    "promises": [["Farida Shaikh", "two more quotes"], ["Meena Kulkarni", "accounts by 5 January"]],
+    "carried": [["Get the water pump serviced", "done"], ["Call an electrician for the stair lights", "pending"]]
+  },
+  "by_hand": {
+    "points": [
+      {"title": "Repair the lift for up to ₹18,000, after getting two more quotes", "detail": "The lift stopped four times last month.", "status": "agreed", "first": 6, "last": 9},
+      {"title": "Raise monthly maintenance from ₹2,500 to ₹3,000 from January", "detail": "Two people said it is too much. The accounts will be shown first.", "status": "disputed", "first": 10, "last": 13},
+      {"title": "Parking for visitors", "detail": "It was put off to the next meeting.", "status": "open", "first": 18, "last": 20}
+    ],
+    "promises": [
+      {"member": 2, "task": "Get two more quotes for the lift repair", "due": "by Friday", "due_date": "2026-12-25", "first": 9, "last": 9},
+      {"member": 0, "task": "Share the accounts in the WhatsApp group", "due": "by 5 January", "due_date": "2027-01-05", "first": 14, "last": 15}
+    ],
+    "updates": [{"earlier": 0, "state": "done", "first": 16, "last": 16}, {"earlier": 1, "state": "pending", "first": 17, "last": 17}],
+    "briefs": [
+      {"member": 0, "text": "नमस्ते मीना। आपने 5 जनवरी तक हिसाब WhatsApp group में डालने की बात कही है। Lift की मरम्मत 18,000 रुपये तक में होगी, दो और quotes आने के बाद। Maintenance 2,500 से 3,000 करने पर सहमति नहीं बनी, दो लोगों ने मना किया। Visitors की parking पर बात अगली मीटिंग में होगी।"},
+      {"member": 1, "text": "ನಮಸ್ಕಾರ ಸುರೇಶ್. ಲಿಫ್ಟ್ ರಿಪೇರಿಗೆ 18,000 ರೂಪಾಯಿವರೆಗೆ ಖರ್ಚು ಮಾಡಲು ಎಲ್ಲರೂ ಒಪ್ಪಿದ್ದಾರೆ. ಮೊದಲು ಇನ್ನೂ ಎರಡು quotes ತರುತ್ತಾರೆ. Maintenance 2,500 ರಿಂದ 3,000 ಮಾಡುವುದಕ್ಕೆ ನೀವು ಒಪ್ಪಲಿಲ್ಲ, ಅದು ಇನ್ನೂ ತೀರ್ಮಾನ ಆಗಿಲ್ಲ. ಹಿಸಾಬು ನೋಡಿದ ಮೇಲೆ ಮತ್ತೆ ಮಾತನಾಡುತ್ತಾರೆ."},
+      {"member": 2, "text": "Hello Farida. You agreed to get two more quotes for the lift repair by Friday. Everyone accepted the repair, for up to ₹18,000, once those quotes are in. The plan to raise maintenance from ₹2,500 to ₹3,000 was not settled. You and Suresh both objected, so the accounts will be shown first. Visitor parking was put off to the next meeting."},
+      {"member": 3, "text": "வணக்கம் ராமன். லிஃப்ட்டை 18,000 ரூபாய் வரை செலவு செய்து சரி செய்ய எல்லோரும் ஒப்புக்கொண்டார்கள். அதற்கு முன் இன்னும் இரண்டு quotes வாங்குவார்கள். பராமரிப்புக் கட்டணத்தை 2,500 இலிருந்து 3,000 ஆக உயர்த்துவது இன்னும் முடிவாகவில்லை. அதற்கு முன் கணக்கு காட்டப்படும்."}
+    ],
+    "translations": {
+      "hi-IN": {
+        "December society meeting": "दिसंबर की सोसाइटी मीटिंग",
+        "Repair the lift for up to ₹18,000, after getting two more quotes": "दो और quotes लेने के बाद ₹18,000 तक में lift की मरम्मत",
+        "The lift stopped four times last month.": "पिछले महीने lift चार बार बंद हुई।",
+        "Raise monthly maintenance from ₹2,500 to ₹3,000 from January": "जनवरी से maintenance ₹2,500 से बढ़ाकर ₹3,000 करना",
+        "Two people said it is too much. The accounts will be shown first.": "दो लोगों ने कहा यह ज़्यादा है। पहले हिसाब दिखाया जाएगा।",
+        "Parking for visitors": "मेहमानों के लिए parking",
+        "It was put off to the next meeting.": "इसे अगली मीटिंग के लिए छोड़ा गया।",
+        "Share the accounts in the WhatsApp group": "हिसाब WhatsApp group में डालना",
+        "by 5 January": "5 जनवरी तक",
+        "Call an electrician for the stair lights": "सीढ़ियों की लाइट के लिए electrician बुलाना"
+      },
+      "kn-IN": {
+        "December society meeting": "ಡಿಸೆಂಬರ್ ಸೊಸೈಟಿ ಮೀಟಿಂಗ್",
+        "Repair the lift for up to ₹18,000, after getting two more quotes": "ಇನ್ನೂ ಎರಡು quotes ತಂದ ಮೇಲೆ ₹18,000 ವರೆಗೆ ಲಿಫ್ಟ್ ರಿಪೇರಿ",
+        "The lift stopped four times last month.": "ಕಳೆದ ತಿಂಗಳು ಲಿಫ್ಟ್ ನಾಲ್ಕು ಸಲ ನಿಂತಿತ್ತು.",
+        "Raise monthly maintenance from ₹2,500 to ₹3,000 from January": "ಜನವರಿಯಿಂದ maintenance ₹2,500 ರಿಂದ ₹3,000 ಕ್ಕೆ ಹೆಚ್ಚಿಸುವುದು",
+        "Two people said it is too much. The accounts will be shown first.": "ಇಬ್ಬರು ಇದು ಜಾಸ್ತಿ ಎಂದರು. ಮೊದಲು ಲೆಕ್ಕ ತೋರಿಸುತ್ತಾರೆ.",
+        "Parking for visitors": "ಅತಿಥಿಗಳಿಗೆ parking",
+        "It was put off to the next meeting.": "ಇದನ್ನು ಮುಂದಿನ ಮೀಟಿಂಗ್‌ಗೆ ಮುಂದೂಡಲಾಗಿದೆ.",
+        "Get the water pump serviced": "ನೀರಿನ ಪಂಪ್ ಸರ್ವಿಸ್ ಮಾಡಿಸುವುದು"
+      },
+      "ta-IN": {
+        "December society meeting": "டிசம்பர் சொசைட்டி மீட்டிங்",
+        "Repair the lift for up to ₹18,000, after getting two more quotes": "இன்னும் இரண்டு quotes வாங்கிய பிறகு ₹18,000 வரை செலவில் லிஃப்ட் பழுது பார்ப்பது",
+        "The lift stopped four times last month.": "போன மாதம் லிஃப்ட் நான்கு முறை நின்றது.",
+        "Raise monthly maintenance from ₹2,500 to ₹3,000 from January": "ஜனவரி முதல் பராமரிப்புக் கட்டணத்தை ₹2,500 இலிருந்து ₹3,000 ஆக உயர்த்துவது",
+        "Two people said it is too much. The accounts will be shown first.": "இரண்டு பேர் இது அதிகம் என்றார்கள். முதலில் கணக்கு காட்டப்படும்.",
+        "Parking for visitors": "விருந்தினர்களுக்கு parking",
+        "It was put off to the next meeting.": "இது அடுத்த மீட்டிங்குக்கு தள்ளி வைக்கப்பட்டது."
+      }
+    }
+  }
+}

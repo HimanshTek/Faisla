@@ -1,0 +1,18 @@
+# Render: New > Blueprint > pick this repository. It will ask for SARVAM_API_KEY.
+services:
+  - type: web
+    name: faisla
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: MAX_MINUTES
+        value: "15"
+      - key: MEETINGS_PER_DAY
+        value: "25"
+# On the free plan the disk is wiped whenever the service restarts, so groups people create will disappear.
+# To keep them, use a paid plan and add:
+#    disk: { name: data, mountPath: /data, sizeGB: 1 }

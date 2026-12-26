@@ -1,0 +1,1191 @@
+"""HTTP API. Two kinds of private link: /g/<token> for the organiser, /m/<token> for one member. A login is optional and only keeps those links."""
+import base64
+import json
+import mimetypes
+import re
+import time
+from collections import Counter
+from contextlib import asynccontextmanager
+from datetime import date
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import Cookie, FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+
+from . import audio, changes, config, example, login, pipeline, store
+from .pipeline import sarvam
+from .sarvam import SarvamError
+
+STATIC = config.ROOT / "static"
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    store.init()
+    example.clean_old()
+    if sarvam.ready:
+        pipeline.resume_unfinished()
+    yield
+
+
+app = FastAPI(title="Faisla", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+class Fail(Exception):
+    """An answer for a person. `say` goes to the page as a template, so it can be shown in the reader's language."""
+    def __init__(self, code: int, say: str, **vars):
+        self.code, self.say, self.vars = code, say, vars
+
+
+@app.exception_handler(Fail)
+async def _fail(_: Request, e: Fail):
+    return JSONResponse({"detail": e.say.format(**e.vars), "say": e.say, "vars": e.vars}, e.code)
+
+
+@app.exception_handler(SarvamError)
+@app.exception_handler(audio.AudioError)
+async def _known(_: Request, e: Exception):
+    return JSONResponse({"detail": str(e), "say": str(e)}, 502 if isinstance(e, SarvamError) else 400)
+
+
+_TALK = "wss://*.sarvam.ai" if "sarvam.ai" in config.VOICE_AGENT_URL else config.VOICE_AGENT_URL.replace("http", "ws", 1).split("/api")[0]
+CSP = (f"default-src 'self'; connect-src 'self'{' ' + _TALK if sarvam.can_talk else ''}; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+       "img-src 'self' data:; media-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+
+
+@app.middleware("http")
+async def _headers(request: Request, call_next):
+    r = await call_next(request)
+    r.headers["Referrer-Policy"] = "no-referrer"  # private links must not leak to other sites
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["Content-Security-Policy"] = CSP
+    r.headers["X-Robots-Tag"] = "all" if request.url.path in ("/", "/story") else "noindex"
+    if request.url.path.startswith("/static"):
+        r.headers["Cache-Control"] = "no-cache"  # check for a newer copy after each deploy
+    if request.url.path.startswith("/api"):
+        r.headers.setdefault("Cache-Control", "no-store")
+    return r
+
+
+# ---------------------------------------------------------------- helpers
+def group_of(token: str) -> dict:
+    return store.one("SELECT * FROM groups WHERE token=?", token) or _missing("This link does not work any more.")
+
+
+def member_of(token: str) -> dict:
+    return store.one("SELECT b.*,g.name AS group_name FROM members b JOIN groups g ON g.id=b.group_id WHERE b.token=?",
+                     token) or _missing("This link does not work any more.")
+
+
+def meeting_of(g: dict, mid: int) -> dict:
+    return store.one("SELECT * FROM meetings WHERE id=? AND group_id=?", mid, g["id"]) or _missing("This meeting was deleted.")
+
+
+def item_of(kind: str, group_id: int, iid: int) -> dict:
+    sql = {"point": "SELECT p.*,m.audio,m.source,m.lines,{S} AS shared FROM points p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=? AND m.group_id=?",
+           "promise": "SELECT p.*,m.audio,m.source,m.lines,{S} AS shared FROM promises p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=? AND m.group_id=?",
+           "update": "SELECT p.*,m.audio,m.source,m.lines,{S} AS shared FROM updates p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=? AND m.group_id=?"}
+    if kind not in sql:
+        _missing("Not found.")
+    return store.one(sql[kind].replace("{S}", store.SHARED), iid, group_id) or _missing("This item was deleted.")
+
+
+def _missing(msg: str):
+    raise Fail(404, msg)
+
+
+def _cap(kind: str, limit: int) -> None:
+    if not store.spend(kind, limit):
+        raise Fail(429, "Today's shared limit has been reached. Try again tomorrow.")
+
+
+async def save_upload(f: UploadFile, dst: Path, mb: int) -> None:
+    size = 0
+    with open(dst, "wb") as out:
+        while chunk := await f.read(1 << 20):
+            size += len(chunk)
+            if size > mb << 20:
+                out.close()
+                dst.unlink(missing_ok=True)
+                raise Fail(413, "This file is over {mb} MB. Use a smaller one.", mb=mb)
+            out.write(chunk)
+
+
+def quote(item: dict, who) -> list[dict]:
+    if not item.get("first"):
+        return []
+    lines = json.loads(item["lines"])[item["first"] - 1:item["last"]]
+    return [{"who": who(l), "text": l["t"], "s": l["s"], "e": l["e"]} | ({"renamed": l["renamed"]} if l.get("renamed") else {}) for l in lines]
+
+
+def words(texts: list[str], lang: str) -> dict[str, str]:
+    """The record in the reader's language. If Sarvam cannot be reached, whatever is not translated yet stays in English."""
+    if lang == "en-IN" or not sarvam.ready:
+        return pipeline.cached(texts, lang)
+    try:
+        return pipeline.translate_many(texts, lang)
+    except SarvamError:
+        return pipeline.cached(texts, lang)
+
+
+THREADS = 240
+
+
+def cloth(m: dict, stamps: list[dict]) -> dict | None:
+    """The meeting as a woven border: 240 threads across, each in the colour of whoever spoke most in that stretch, with a
+    motif under each decision. `over` is a second person talking at the same time."""
+    lines = json.loads(m["lines"]) if m["source"] == "audio" else []
+    total = max([m["seconds"] or 0, *(l["e"] for l in lines)], default=0)
+    if not lines or not total:
+        return None
+    who = list(json.loads(m["voices"]))
+    share = [Counter() for _ in range(THREADS)]
+    for l in lines:
+        a, b = l["s"] / total * THREADS, l["e"] / total * THREADS
+        for i in range(int(a), min(THREADS, int(b) + 1)):
+            if l["v"] in who and min(b, i + 1) > max(a, i):
+                share[i][who.index(l["v"])] += min(b, i + 1) - max(a, i)
+    top = [[v for v, n in s.most_common(2) if n > 0.25] for s in share]
+    where = lambda p: [lines[p["first"] - 1]["s"], lines[p["last"] - 1]["e"]]
+    return {"slots": [x[0] if x else -1 for x in top], "over": [x[1] if len(x) > 1 else -1 for x in top],
+            "marks": [[p["status"], *(min(THREADS - 1, int(s / total * THREADS)) for s in where(p))] for p in stamps]}
+
+
+def view_meeting(m: dict, full: bool, tr: dict[str, str] | None = None) -> dict:
+    tr = tr or {}
+    t = lambda s: tr.get(s, s)
+    names, who = pipeline._names(m) if m["source"] == "audio" else {}, pipeline.speaker(m)
+    lines = json.loads(m["lines"])
+    has_audio = bool(m["audio"])
+    out = {"id": m["id"], "title": t(m["title"]), "held_on": m["held_on"], "status": m["status"], "source": m["source"],
+           "seconds": m["seconds"], "has_audio": has_audio, "points": [], "promises": [], "updates": []}
+    people = {r["id"]: r["name"] for r in store.rows("SELECT id,name FROM members WHERE group_id=?", m["group_id"])}
+    ctx = {"lines": m["lines"]}
+    told = lambda x: x | ({"title": t(x["title"])} if "title" in x else {"task": t(x["task"]), "due": "" if x["due_date"] else t(x["due"]), "who": people.get(x["member_id"])})
+    history = lambda kind, p: (lambda h: h | {"before": [told(b) for b in h["before"]]})(changes.of_item(kind, p))
+    out["removed"] = [told(x) for x in changes.gone(m["id"], "point")]
+    at = lambda p: [lines[p["first"] - 1]["s"], lines[p["last"] - 1]["e"]] if m["source"] == "audio" and p["first"] else None
+    points = store.rows("SELECT * FROM points WHERE meeting_id=? ORDER BY first,id", m["id"])
+    out["cloth"] = cloth(m, points)
+    for p in points:
+        objections = store.rows("SELECT r.english,b.name FROM replies r JOIN members b ON b.id=r.member_id "
+                                "WHERE r.point_id=? AND r.intent IN ('disagree','question') AND r.settled=1", p["id"])
+        out["points"].append({"id": p["id"], "title": t(p["title"]), "detail": t(p["detail"]), "status": p["status"],
+                              "at": at(p), "quote": quote(p | ctx, who),
+                              "objections": [{"name": r["name"], "said": t(r["english"])} for r in objections] if full else len(objections)}
+                             | history("point", p) | ({"check": p["check_note"], "sure": p["sure"]} if full else {}))
+    for p in store.rows("SELECT * FROM promises WHERE meeting_id=? ORDER BY first,id", m["id"]):
+        out["promises"].append({"id": p["id"], "task": t(p["task"]), "due": "" if p["due_date"] else t(p["due"]), "due_date": p["due_date"], "status": p["status"],
+                                "member_id": p["member_id"], "who": people.get(p["member_id"]), "accepted": p["accepted"] >= 0.6,
+                                "at": at(p), "quote": quote(p | ctx, who)} | history("promise", p))
+    out["removed_jobs"] = [told(x) for x in changes.gone(m["id"], "promise")]
+    for u in store.rows("SELECT u.*,p.task,p.member_id FROM updates u JOIN promises p ON p.id=u.promise_id WHERE u.meeting_id=?", m["id"]):
+        out["updates"].append({"id": u["id"], "state": u["state"], "task": t(u["task"]), "who": people.get(u["member_id"]),
+                               "quote": quote(u | ctx, who)})
+    if full:
+        voices = json.loads(m["voices"])
+        out |= {"error": m["error"], "stale": bool(m["stale"]), "lines": [{"v": l["v"], "s": l["s"], "e": l["e"], "t": l["t"], "who": who(l), "w": l.get("w")} for l in lines],
+                "voices": [{"voice": v, "member_id": mid, "label": names.get(v, v),
+                            "says": max((l["t"] for l in lines if l["v"] == v), key=len, default="")[:220]} for v, mid in voices.items()]}
+    return out
+
+
+# ---------------------------------------------------------------- basics
+@app.get("/api/config")
+def get_config():
+    return {"live": sarvam.ready, "max_minutes": config.MAX_MINUTES,
+            "langs": [{"code": c, "name": n, "own": o, "speaks": bool(v)} for c, (n, o, v) in config.LANGS.items()]}
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- an optional login, which keeps a person's links for them
+Key = Annotated[str | None, Cookie(alias=login.COOKIE)]
+
+
+class Login(BaseModel):
+    name: str = Field(max_length=40)
+    password: str = Field(max_length=200)
+
+
+class Keep(BaseModel):
+    token: str = Field(max_length=60)
+    as_member: bool = False
+
+
+def _me(key: str | None) -> dict:
+    return login.who(key) or _fail_login()
+
+
+def _fail_login():
+    raise Fail(401, "Log in first.")
+
+
+def _welcome(request: Request, lid: int) -> JSONResponse:
+    r = JSONResponse({"ok": True})
+    safe = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    r.set_cookie(login.COOKIE, login.begin(lid), max_age=login.DAYS * 86400, httponly=True, samesite="lax", secure=safe, path="/api")
+    return r
+
+
+@app.post("/api/login/new")
+def new_login(b: Login, request: Request, key: Key = None):
+    if len(login.key_of(b.name)) < 3:
+        raise Fail(422, "Choose a name of at least 3 letters.")
+    if len(b.password) < login.SHORTEST or login.key_of(b.password) == login.key_of(b.name):
+        raise Fail(422, "Choose a password of at least {n} letters or numbers, and not the name itself.", n=login.SHORTEST)
+    _cap("logins", 500)
+    lid = login.make(b.name, b.password)
+    if not lid:
+        raise Fail(409, "Someone already uses this name. Choose another, or log in if it is yours.")
+    login.end(key)
+    return _welcome(request, lid)
+
+
+@app.post("/api/login")
+def log_in(b: Login, request: Request, key: Key = None):
+    who = ("name " + login.key_of(b.name), "from " + (request.client.host if request.client else "?"))
+    if login.tired(*who):
+        raise Fail(429, "Too many wrong tries. Wait 15 minutes, or open your page from its link.")
+    lid = login.check(b.name, b.password, *who)
+    if not lid:
+        raise Fail(401, "The name or the password is not right.")
+    login.end(key)
+    return _welcome(request, lid)
+
+
+@app.post("/api/logout")
+def log_out(key: Key = None):
+    login.end(key)
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(login.COOKIE, path="/api")
+    return r
+
+
+@app.get("/api/me")
+def me(key: Key = None):
+    who = login.who(key)
+    return {"name": who["name"], **login.pages(who["id"])} if who else {"name": None}
+
+
+@app.delete("/api/me")
+def delete_login(key: Key = None):
+    """The login and its list go. The registers and the letters themselves stay where they are."""
+    store.run("DELETE FROM logins WHERE id=?", _me(key)["id"])
+    return log_out(None)
+
+
+def _which(b: Keep) -> dict:
+    return {"member_id": member_of(b.token)["id"]} if b.as_member else {"group_id": group_of(b.token)["id"]}
+
+
+@app.post("/api/me/keep")
+def keep_page(b: Keep, key: Key = None):
+    """Whoever holds a private link can already open the page, so keeping it gives them nothing new."""
+    login.keep(_me(key)["id"], **_which(b))
+    return {"ok": True}
+
+
+@app.post("/api/me/drop")
+def drop_page(b: Keep, key: Key = None):
+    login.drop(_me(key)["id"], **_which(b))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- organiser
+class NewMember(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    lang: str
+    about: str = Field("", max_length=160)
+
+
+class NewGroup(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    lang: str = "hi-IN"
+    members: list[NewMember] = Field(default=[], max_length=60)
+
+
+def _lang(code: str) -> str:
+    if code not in config.LANGS:
+        raise Fail(422, "Choose a language from the list.")
+    return code
+
+
+def _add_member(group_id: int, x: NewMember, skip: int = 0) -> None:
+    name = " ".join(x.name.split())
+    if not name:
+        raise Fail(422, "Type a name.")
+    if store.one("SELECT 1 FROM members WHERE group_id=? AND lower(name)=lower(?) AND id!=?", group_id, name, skip):
+        raise Fail(409, "There is already a {name}. Add a surname or flat number to tell them apart.", name=name)
+    if skip:
+        store.update("members", skip, name=name, lang=_lang(x.lang), about=x.about.strip())
+    else:
+        store.insert("members", group_id=group_id, token=store.token(), name=name, lang=_lang(x.lang), about=x.about.strip())
+
+
+@app.post("/api/groups")
+def new_group(b: NewGroup, key: Key = None):
+    _cap("groups", 500)
+    if len({" ".join(x.name.lower().split()) for x in b.members}) < len(b.members):
+        raise Fail(409, "Two people have the same name. Add a surname or flat number to tell them apart.")
+    for x in b.members:
+        _lang(x.lang)
+    t = store.token()
+    gid = store.insert("groups", token=t, name=b.name.strip(), lang=_lang(b.lang), created=time.time())
+    for x in b.members:
+        _add_member(gid, x)
+    if me := login.who(key):
+        login.keep(me["id"], group_id=gid)
+    return {"token": t}
+
+
+@app.post("/api/example")
+def new_example():
+    _cap("examples", 1000)
+    t = example.create()
+    return {"token": t, "people": _cast(group_of(t)["id"])}
+
+
+def _cast(gid: int) -> list[dict]:
+    """The people of an example society. Its pages are open to whoever holds one of them, so a visitor can see it through each person's eyes."""
+    return store.rows("SELECT b.token,b.name,b.lang,b.about FROM members b JOIN groups g ON g.id=b.group_id WHERE g.id=? AND g.example>0 ORDER BY b.id", gid)
+
+
+class Person(BaseModel):
+    name: str = ""
+    lang: str = "hi-IN"
+    about: str = ""
+
+
+ROLL = ('Return JSON: {"people": [{"name": the person\'s name in English letters, "language": the English name of the language they prefer, '
+        'or "", "about": anything else said about them, such as flat number, role or needs, in short English, or ""}]}. '
+        "One entry for each person mentioned. Never add a person who was not mentioned.")
+
+
+@app.post("/api/roll")
+async def spoken_roll(file: UploadFile = File(...), lang: str = Form("hi-IN")):
+    """Say who is in the group instead of typing it. Nothing is stored: the names go back into the form to be checked."""
+    _lang(lang)
+    _cap("replies", config.VOICE_REPLIES_PER_DAY)
+    said, got = await _dictated(file, lang, [], "The organiser of a community group in India is listing the people in it.", ROLL)
+    codes = {n.lower(): c for c, (n, *_) in config.LANGS.items()}
+    people = [{"name": pipeline._text(x, "name")[:60], "lang": codes.get(pipeline._text(x, "language").lower(), lang), "about": pipeline._text(x, "about")[:160]}
+              for x in pipeline._list(got, "people")[:30]]
+    people = [x for x in people if x["name"]]
+    if not people:
+        raise Fail(422, "No names were heard. Say each name slowly, then their language.")
+    return {"heard": said, "people": people}
+
+
+async def _dictated(file: UploadFile, lang: str, names: list[str], situation: str, output: str = "") -> tuple[str, dict]:
+    """A short recording to text. The recording itself is never kept."""
+    if not sarvam.ready:
+        raise Fail(503, "Speaking is not switched on yet. Type or use the buttons instead.")
+    raw, mp3 = config.DATA / f"up-{store.token()}", config.DATA / f"up-{store.token()}.mp3"
+    try:
+        await save_upload(file, raw, 10)
+        await run_in_threadpool(audio.normalise, raw, mp3, 29)
+        said, got = await run_in_threadpool(sarvam.dictate, mp3, lang, names, situation, output)
+    finally:
+        raw.unlink(missing_ok=True)
+        mp3.unlink(missing_ok=True)
+    if not said:
+        raise Fail(422, "Nothing was heard. Hold the phone closer and try again.")
+    return said, got
+
+
+# ---------------------------------------------------------------- a message to everyone
+@app.post("/api/g/{token}/messages")
+async def new_message(token: str, file: UploadFile = File(...), member_id: int = Form(...), lang: str = Form(...), own: bool = Form(False)):
+    g = group_of(token)
+    if not own:
+        raise Fail(422, "Tick the box to say this is your own voice.")
+    b = store.one("SELECT * FROM members WHERE id=? AND group_id=?", member_id, g["id"]) or _missing("This person was removed.")
+    if not sarvam.ready:
+        raise Fail(503, "Speaking is not switched on yet. Type or use the buttons instead.")
+    _cap("messages", config.MESSAGES_PER_DAY)
+    raw, name = config.DATA / f"up-{store.token()}", f"say-{store.token()}.mp3"
+    try:
+        await save_upload(file, raw, 10)
+        await run_in_threadpool(audio.normalise, raw, config.DATA / name, 29)
+        said, _ = await run_in_threadpool(sarvam.dictate, config.DATA / name, _lang(lang), [], "Someone is telling the members of their community group some news.")
+        if not said:
+            raise Fail(422, "Nothing was heard. Hold the phone closer and try again.")
+    except BaseException:
+        _unlink(name)
+        raise
+    finally:
+        raw.unlink(missing_ok=True)
+    mid = store.insert("messages", group_id=g["id"], member_id=b["id"], lang=lang, audio=name, text=said, status="working", created=time.time())
+    pipeline.send_message(mid)
+    return {"id": mid, "heard": said}
+
+
+def _delete_message(n: dict) -> None:
+    for r in store.rows("SELECT audio FROM spoken WHERE message_id=?", n["id"]):
+        _unlink(r["audio"])
+    _unlink(n["audio"])
+    store.run("DELETE FROM messages WHERE id=?", n["id"])
+
+
+@app.delete("/api/g/{token}/messages/{mid}")
+def delete_message(token: str, mid: int):
+    _delete_message(store.one("SELECT * FROM messages WHERE id=? AND group_id=?", mid, group_of(token)["id"]) or _missing("This message was deleted."))
+    return {"ok": True}
+
+
+@app.get("/api/g/{token}/messages/{mid}/{lang}.mp3")
+def message_audio(token: str, mid: int, lang: str):
+    return _message_file(group_of(token)["id"], mid, lang)
+
+
+@app.get("/api/m/{token}/messages/{mid}/{lang}.mp3")
+def message_for_member(token: str, mid: int, lang: str):
+    return _message_file(member_of(token)["group_id"], mid, lang)
+
+
+def _message_file(group_id: int, mid: int, lang: str) -> FileResponse:
+    n = store.one("SELECT * FROM messages WHERE id=? AND group_id=?", mid, group_id) or _missing("This message was deleted.")
+    r = n if lang == n["lang"] else store.one("SELECT audio FROM spoken WHERE message_id=? AND lang=?", mid, lang)
+    if not r or not r["audio"]:
+        _missing("There is no recording for this.")
+    return FileResponse(config.DATA / r["audio"], media_type="audio/mpeg")
+
+
+def _messages(group_id: int) -> list[dict]:
+    return store.rows("SELECT n.id,n.lang,n.text,n.status,n.created,b.name FROM messages n JOIN members b ON b.id=n.member_id WHERE n.group_id=? ORDER BY n.id DESC LIMIT 5", group_id)
+
+
+# ---------------------------------------------------------------- asking about past meetings
+async def _question(group_id: int, text: str, file: UploadFile | None, lang: str, shared: bool) -> dict:
+    asked = " ".join(text.split())
+    if not sarvam.ready:
+        raise Fail(503, "Asking is not switched on yet, because there is no Sarvam API key.")
+    if file is None and not asked:
+        raise Fail(422, "Say or type a question.")
+    _cap("replies", config.VOICE_REPLIES_PER_DAY)
+    if file is not None:
+        asked, _ = await _dictated(file, lang, [], "Someone is asking what was decided at an earlier meeting of their community group.")
+    found = await run_in_threadpool(pipeline.ask_record, group_id, asked, shared)
+    return {"asked": asked, "found": await run_in_threadpool(_entries, found, lang)}
+
+
+def _entries(found: list[tuple[str, int]], lang: str) -> list[dict]:
+    out = []
+    for kind, iid in found:
+        p = store.one("SELECT p.*,m.id AS meeting,m.title AS meeting_title,m.held_on,m.audio,m.source,m.voices,m.group_id AS gid,m.lines FROM "
+                      f"{kind}s p JOIN meetings m ON m.id=p.meeting_id WHERE p.id=?", iid)
+        x = {"kind": kind, "id": iid, "title": p["title"] if kind == "point" else p["task"], "detail": p.get("detail", ""), "status": p["status"], "held_on": p["held_on"],
+             "meeting": p["meeting"], "meeting_title": p["meeting_title"], "has_audio": bool(p["audio"]), "quote": quote(p, pipeline.speaker({"source": p["source"], "voices": p["voices"], "group_id": p["gid"]}))}
+        if kind == "promise":
+            who = store.one("SELECT name FROM members WHERE id=?", p["member_id"]) if p["member_id"] else None
+            x |= {"who": who and who["name"], "due": "" if p["due_date"] else p["due"], "due_date": p["due_date"]}
+        out.append(x)
+    tr = words([s for x in out for s in (x["title"], x["detail"], x["meeting_title"], x.get("due", "")) if s], lang)
+    return [x | {k: tr.get(x[k], x[k]) for k in ("title", "detail", "meeting_title", "due") if x.get(k)} for x in out]
+
+
+@app.post("/api/g/{token}/ask")
+async def ask_as_organiser(token: str, text: str = Form("", max_length=300), lang: str = Form("en-IN"), file: UploadFile | None = File(None)):
+    return await _question(group_of(token)["id"], text, file, _lang(lang), False)
+
+
+@app.post("/api/m/{token}/ask")
+async def ask_as_member(token: str, text: str = Form("", max_length=300), file: UploadFile | None = File(None)):
+    b = member_of(token)
+    return await _question(b["group_id"], text, file, b["lang"], True)
+
+
+@app.get("/api/g/{token}")
+def get_group(token: str, lang: str = "en-IN"):
+    g = group_of(token)
+    tr = words(pipeline.record_texts(g["id"]), _lang(lang))
+    t = lambda s: tr.get(s, s)
+    members = store.rows("SELECT id,token,name,lang,about FROM members WHERE group_id=? ORDER BY id", g["id"])
+    meetings = store.rows("SELECT m.id,m.title,m.held_on,m.status,m.source,m.error,m.seconds,"
+                          "(SELECT count(*) FROM points p WHERE p.meeting_id=m.id) AS points,"
+                          "(SELECT count(*) FROM points p WHERE p.meeting_id=m.id AND p.status!='agreed') AS unsettled,"
+                          "(SELECT group_concat(status) FROM (SELECT status FROM points p WHERE p.meeting_id=m.id ORDER BY p.first,p.id)) AS stamps "
+                          "FROM meetings m WHERE m.group_id=? ORDER BY m.held_on DESC,m.id DESC", g["id"])
+    promises = store.rows("SELECT p.id,p.task,p.due,p.due_date,p.status,p.member_id,p.meeting_id,p.accepted,b.name AS who,m.held_on,m.title AS meeting,"
+                          "m.source,m.audio IS NOT NULL AS has_audio FROM promises p JOIN meetings m ON m.id=p.meeting_id "
+                          "LEFT JOIN members b ON b.id=p.member_id WHERE p.group_id=? AND m.status IN ('review','publishing','ready') "
+                          "ORDER BY m.held_on,p.id", g["id"])
+    for p in promises:
+        p |= {"accepted": p["accepted"] >= 0.6, "task": t(p["task"]), "due": "" if p["due_date"] else t(p["due"]), "meeting": t(p["meeting"])}
+        r = store.one("SELECT english,intent FROM replies WHERE promise_id=? AND settled=1 ORDER BY id DESC LIMIT 1", p["id"])
+        p["last_word"] = r and {"intent": r["intent"], "said": t(r["english"])}
+    for m in meetings:
+        m["title"] = t(m["title"])
+        m["cloth"] = cloth(store.one("SELECT * FROM meetings WHERE id=?", m["id"]), store.rows("SELECT status,first,last FROM points WHERE meeting_id=? ORDER BY first", m["id"]))
+    return {"name": g["name"], "lang": g["lang"], "example": g["example"], "members": members, "meetings": meetings,
+            "promises": promises, "today": date.today().isoformat(), "messages": _messages(g["id"])}
+
+
+@app.delete("/api/g/{token}")
+def delete_group(token: str):
+    g = group_of(token)
+    for m in store.rows("SELECT * FROM meetings WHERE group_id=?", g["id"]):
+        _delete_meeting(m)
+    for n in store.rows("SELECT * FROM messages WHERE group_id=?", g["id"]):
+        _delete_message(n)
+    store.run("DELETE FROM groups WHERE id=?", g["id"])
+    return {"ok": True}
+
+
+@app.post("/api/g/{token}/members")
+def add_member(token: str, b: NewMember):
+    g = group_of(token)
+    if store.one("SELECT count(*) n FROM members WHERE group_id=?", g["id"])["n"] >= 200:
+        raise Fail(409, "A group can have up to 200 people.")
+    _add_member(g["id"], b)
+    return {"ok": True}
+
+
+@app.put("/api/g/{token}/members/{mid}")
+def edit_member(token: str, mid: int, b: NewMember):
+    g = group_of(token)
+    store.one("SELECT 1 FROM members WHERE id=? AND group_id=?", mid, g["id"]) or _missing("This person was removed.")
+    _add_member(g["id"], b, skip=mid)
+    return {"ok": True}
+
+
+@app.delete("/api/g/{token}/members/{mid}")
+def remove_member(token: str, mid: int):
+    g = group_of(token)
+    for b in store.rows("SELECT audio FROM briefs WHERE member_id=?", mid):
+        if b["audio"] and store.one("SELECT 1 FROM members WHERE id=? AND group_id=?", mid, g["id"]):
+            _unlink(b["audio"])
+    for n in store.rows("SELECT * FROM messages WHERE member_id=? AND group_id=?", mid, g["id"]):
+        _delete_message(n)
+    store.run("DELETE FROM members WHERE id=? AND group_id=?", mid, g["id"])
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- meetings
+def _date(s: str) -> str:
+    try:
+        return date.fromisoformat(s).isoformat()
+    except ValueError:
+        raise Fail(422, "Choose the date of the meeting.") from None
+
+
+@app.post("/api/g/{token}/meetings")
+async def new_meeting(token: str, file: UploadFile = File(...), title: str = Form(...), held_on: str = Form(...),
+                      consent: bool = Form(False), num_speakers: int | None = Form(None), lang: str = Form("en-IN")):
+    g = group_of(token)
+    if not consent:
+        raise Fail(422, "Confirm that everyone knew the meeting was being recorded.")
+    if not sarvam.ready:
+        raise Fail(503, "No Sarvam API key is set, so recordings cannot be processed yet.")
+    _lang(lang)
+    held, title = _date(held_on), " ".join(title.split())[:120] or "Meeting"
+    _cap("meetings", config.MEETINGS_PER_DAY)
+    raw, final = config.DATA / f"up-{store.token()}", f"meeting-{store.token()}.mp3"
+    try:
+        await save_upload(file, raw, config.MAX_UPLOAD_MB)
+
+        secs = await run_in_threadpool(audio.normalise, raw, config.DATA / final, config.MAX_MINUTES * 60 + 30)
+        if secs > config.MAX_MINUTES * 60 + 5:
+            raise Fail(413, "This recording is longer than {n} minutes. Trim it, then upload again.", n=config.MAX_MINUTES)
+        if secs < 3:
+            raise Fail(422, "This recording is only a few seconds long. Choose the full meeting.")
+    except BaseException:
+        _unlink(final)
+        raise
+    finally:
+        raw.unlink(missing_ok=True)
+    try:
+        title = await run_in_threadpool(pipeline.in_english, title, lang)
+    except SarvamError:
+        pass  # the name of the meeting can wait; the recording matters more
+    mid = store.insert("meetings", group_id=g["id"], title=title, held_on=held, status="transcribing", audio=final, seconds=secs,
+                       num_speakers=num_speakers if num_speakers and 1 <= num_speakers <= 20 else None, created=time.time())
+    pipeline.enqueue(mid)
+    return {"id": mid}
+
+
+@app.post("/api/g/{token}/register")
+async def read_register(token: str, file: UploadFile = File(...), held_on: str = Form(...), lang: str = Form("hi-IN")):
+    """A photo or PDF of an old handwritten register: its open jobs join the same list of promises."""
+    g = group_of(token)
+    kinds = {"image/jpeg": ".jpg", "image/png": ".png", "application/pdf": ".pdf"}
+    if file.content_type not in kinds:
+        raise Fail(415, "Choose a JPG or PNG photo, or a PDF.")
+    if not sarvam.ready:
+        raise Fail(503, "No Sarvam API key is set, so pages cannot be read yet.")
+    held = _date(held_on)
+    _lang(lang)
+    _cap("meetings", config.MEETINGS_PER_DAY)
+    ext = kinds[file.content_type]
+    tmp = config.DATA / f"up-{store.token()}{ext}"
+
+    try:
+        await save_upload(file, tmp, 15)
+        text = await run_in_threadpool(sarvam.read_document, tmp, "register" + ext, file.content_type, lang)
+    finally:
+        tmp.unlink(missing_ok=True)
+    lines = pipeline.lines_from_page(text)
+    if not lines:
+        raise Fail(422, "No writing was found on this page. Take the photo again in better light.")
+    mid = store.insert("meetings", group_id=g["id"], title="From the register", held_on=held, source="page", status="analysing",
+                       lines=json.dumps(lines, ensure_ascii=False), created=time.time())
+    pipeline.enqueue(mid)
+    return {"id": mid}
+
+
+@app.get("/api/g/{token}/meetings/{mid}")
+def get_meeting(token: str, mid: int, lang: str = "en-IN"):
+    m = meeting_of(group_of(token), mid)
+    old = [r["task"] for r in store.rows("SELECT p.task FROM updates u JOIN promises p ON p.id=u.promise_id WHERE u.meeting_id=?", mid)]
+    return view_meeting(m, full=True, tr=words(pipeline.record_texts(m["group_id"], mid) + old, _lang(lang))) | {"summary": pipeline.summary_of(m, lang)}
+
+
+@app.post("/api/g/{token}/meetings/{mid}/summary")
+def summary(token: str, mid: int, lang: str = "en-IN"):
+    """The whole meeting in a few sentences, in the language the organiser is reading. The members' languages are written together with their letters."""
+    m = meeting_of(group_of(token), mid)
+    if m["status"] != "ready" or m["stale"]:
+        raise Fail(409, "This meeting is still being processed.")
+    have = pipeline.summary_of(m, _lang(lang))
+    if not have:
+        if not sarvam.ready:
+            raise Fail(503, "No Sarvam API key is set, so voice notes cannot be made yet.")
+        _cap("replies", config.VOICE_REPLIES_PER_DAY)
+        have = pipeline.summary_in(m, lang)
+    return {"text": have}
+
+
+class Voices(BaseModel):
+    voices: dict[str, int | None]
+
+
+@app.post("/api/g/{token}/meetings/{mid}/voices")
+def name_voices(token: str, mid: int, b: Voices):
+    g = group_of(token)
+    m = meeting_of(g, mid)
+    if m["status"] not in ("naming", "review", "ready", "error") or m["source"] != "audio":
+        raise Fail(409, "This meeting is still being processed.")
+    if changes.sent(mid):  # doing it all again would swap the record members have for another one
+        raise Fail(409, "The letters have gone out. To correct who said something, tap that line in the transcript.")
+    known, ours = json.loads(m["voices"]), {r["id"] for r in store.rows("SELECT id FROM members WHERE group_id=?", g["id"])}
+    if not known:
+        raise Fail(409, "This recording has not been transcribed yet.")
+    new = {v: (b.voices.get(v) if b.voices.get(v) in ours else None) for v in known}
+    store.update("meetings", mid, voices=json.dumps(new), status="analysing", error=None)
+    pipeline.enqueue(mid)
+    return {"ok": True}
+
+
+@app.post("/api/g/{token}/meetings/{mid}/publish")
+def publish(token: str, mid: int):
+    m = meeting_of(group_of(token), mid)
+    if m["status"] not in ("review", "ready"):
+        raise Fail(409, "This meeting is still being processed.")
+    if not sarvam.ready:
+        raise Fail(503, "No Sarvam API key is set, so voice notes cannot be made yet.")
+    store.update("meetings", mid, status="publishing", error=None)
+    pipeline.enqueue(mid)
+    return {"ok": True}
+
+
+@app.post("/api/g/{token}/meetings/{mid}/retry")
+def retry(token: str, mid: int):
+    m = meeting_of(group_of(token), mid)
+    empty = m["status"] == "review" and not store.one("SELECT 1 FROM points WHERE meeting_id=?", mid)
+    if (m["status"] == "error" and m["failed_step"]) or empty:
+        store.update("meetings", mid, status=m["failed_step"] if m["status"] == "error" else "analysing", error=None)
+        pipeline.enqueue(mid)
+    return {"ok": True}
+
+
+def _unlink(name: str | None) -> None:
+    if name and re.fullmatch(r"[\w-]+\.mp3", name):
+        (config.DATA / name).unlink(missing_ok=True)
+
+
+def _delete_meeting(m: dict) -> None:
+    was_sent = changes.sent(m["id"])
+    texts = pipeline.record_texts(m["group_id"], m["id"])
+    pipeline.drop_briefs(m["id"])
+    for u in store.rows("SELECT promise_id FROM updates WHERE meeting_id=?", m["id"]):
+        store.update("promises", u["promise_id"], status="pending")
+    if m["audio"] and not store.one("SELECT 1 FROM meetings WHERE audio=? AND id!=?", m["audio"], m["id"]):
+        _unlink(m["audio"])
+    for f in config.DATA.glob(f"clip-{m['id']}-*.mp3"):
+        f.unlink(missing_ok=True)
+    store.run("DELETE FROM meetings WHERE id=?", m["id"])
+    changes.meeting_deleted(m, was_sent)
+    for t in texts:  # cached translations hold what was decided, so they go too, unless another meeting uses the same words
+        store.run("DELETE FROM translations WHERE source=?1 AND NOT EXISTS(SELECT 1 FROM meetings WHERE title=?1) "
+                  "AND NOT EXISTS(SELECT 1 FROM points WHERE title=?1 OR detail=?1) AND NOT EXISTS(SELECT 1 FROM promises WHERE task=?1 OR due=?1)", t)
+
+
+@app.delete("/api/g/{token}/meetings/{mid}")
+def delete_meeting(token: str, mid: int):
+    _delete_meeting(meeting_of(group_of(token), mid))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- corrections by the organiser
+class LineEdit(BaseModel):
+    member_id: int
+
+
+@app.patch("/api/g/{token}/meetings/{mid}/lines/{n}")
+def edit_line(token: str, mid: int, n: int, b: LineEdit):
+    """Two people with similar voices can be mixed up. This puts one line under the right name."""
+    g = group_of(token)
+    m = meeting_of(g, mid)
+    lines = json.loads(m["lines"])
+    if m["source"] != "audio" or not 1 <= n <= len(lines) or m["status"] not in ("review", "ready"):
+        _missing("This item was deleted.")
+    who = store.one("SELECT name FROM members WHERE id=? AND group_id=?", b.member_id, g["id"]) or _missing("This person was removed.")
+    if pipeline.speaker(m)(lines[n - 1]) != who["name"] and changes.sent(mid):
+        lines[n - 1]["renamed"] = time.time()
+    lines[n - 1]["w"] = b.member_id
+    store.update("meetings", mid, lines=json.dumps(lines, ensure_ascii=False))
+    return {"ok": True}
+
+
+class Missed(BaseModel):
+    lang: str = "en-IN"
+    line: int
+    text: str = Field(min_length=1, max_length=240)
+    status: str | None = None  # a stamp makes it a matter; without one it is a job
+    member_id: int | None = None
+    due_date: str = ""
+
+
+@app.post("/api/g/{token}/meetings/{mid}/missed")
+def add_missed(token: str, mid: int, b: Missed):
+    """The organiser adds something Faisla did not find, tied to the line where it was said, so it has proof like the rest."""
+    g = group_of(token)
+    m = meeting_of(g, mid)
+    n = len(json.loads(m["lines"]))
+    if m["status"] not in ("review", "ready") or not 1 <= b.line <= n:
+        _missing("This item was deleted.")
+    text = pipeline.in_english(b.text, _lang(b.lang))
+    spot = {"meeting_id": mid, "first": max(1, b.line - 1) if m["source"] == "audio" else b.line, "last": b.line}
+    if b.status in ("agreed", "disputed", "open"):
+        changes.added(g["id"], "point", store.insert("points", title=text, status=b.status, sure=1, **spot))
+    else:
+        if b.member_id:
+            store.one("SELECT 1 FROM members WHERE id=? AND group_id=?", b.member_id, g["id"]) or _missing("This person was removed.")
+        changes.added(g["id"], "promise", store.insert("promises", group_id=g["id"], member_id=b.member_id, task=text, due_date=_date(b.due_date) if b.due_date else "", accepted=1, **spot))
+    store.update("meetings", mid, stale=1)
+    return {"ok": True}
+
+
+class PointEdit(BaseModel):
+    lang: str = "en-IN"
+    title: str | None = Field(None, min_length=1, max_length=240)
+    status: str | None = None
+
+
+@app.patch("/api/g/{token}/points/{pid}")
+def edit_point(token: str, pid: int, b: PointEdit):
+    g = group_of(token)
+    p = item_of("point", g["id"], pid)
+    new = {}
+    title = pipeline.in_english(b.title, _lang(b.lang)) if b.title else ""
+    if title and title != p["title"]:
+        new |= {"title": title, "detail": ""}
+    if b.status in ("agreed", "disputed", "open") and b.status != p["status"]:
+        new["status"] = b.status
+    store.update("points", pid, check_note="", sure=1, **new)
+    if new:
+        changes.edited(g["id"], "point", p)
+        store.update("meetings", p["meeting_id"], stale=1)
+    return {"ok": True}
+
+
+class PromiseEdit(BaseModel):
+    lang: str = "en-IN"
+    task: str | None = Field(None, min_length=1, max_length=240)
+    due_date: str | None = None
+    status: str | None = None
+    member_id: int | None = None
+
+
+@app.patch("/api/g/{token}/promises/{pid}")
+def edit_promise(token: str, pid: int, b: PromiseEdit):
+    g = group_of(token)
+    p = item_of("promise", g["id"], pid)
+    new = {}
+    if b.task:
+        new["task"] = pipeline.in_english(b.task, _lang(b.lang)) or p["task"]
+    if b.due_date is not None and b.due_date != p["due_date"]:
+        new |= {"due": "", "due_date": _date(b.due_date) if b.due_date else ""}
+    if b.status in ("pending", "done"):
+        new["status"] = b.status
+    if "member_id" in b.model_fields_set:
+        if b.member_id and not store.one("SELECT 1 FROM members WHERE id=? AND group_id=?", b.member_id, g["id"]):
+            _missing("This person was removed.")
+        new |= {"member_id": b.member_id, "accepted": 1}
+    if new:
+        store.update("promises", pid, **new)
+        changes.edited(g["id"], "promise", p)
+        if set(new) != {"status"}:
+            store.update("meetings", p["meeting_id"], stale=1)
+    return {"ok": True}
+
+
+@app.delete("/api/g/{token}/{kind}/{iid}")
+def delete_item(token: str, kind: str, iid: int):
+    if kind not in ("points", "promises"):
+        _missing("Not found.")
+    g = group_of(token)
+    p = item_of(kind[:-1], g["id"], iid)
+    changes.removed(g["id"], kind[:-1], p)
+    store.run(f"DELETE FROM {kind} WHERE id=?", iid)
+    store.update("meetings", p["meeting_id"], stale=1)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- chasing promises
+@app.post("/api/g/{token}/promises/{pid}/remind")
+def remind(token: str, pid: int, request: Request):
+    """Writes the reminder. The organiser sends it; Faisla never messages anyone by itself."""
+    g = group_of(token)
+    p = item_of("promise", g["id"], pid)
+    who = store.one("SELECT * FROM members WHERE id=?", p["member_id"] or 0)
+    if not who:
+        raise Fail(409, "Choose who this job belongs to first.")
+    m = store.one("SELECT held_on,source FROM meetings WHERE id=?", p["meeting_id"])
+    said = "this was written down as your job" if m["source"] == "page" else "you agreed to do this" if p["accepted"] >= 0.6 else "you were asked to do this"
+    due = pipeline._when(p)
+    text = (f"Hello {who['name']}. At the {g['name']} meeting on {date.fromisoformat(m['held_on']):%d %B}, {said}: {p['task']}{due}. "
+            "Is it done? You can answer by voice from this link.")
+    if who["lang"] != "en-IN" and sarvam.ready:
+        _cap("replies", config.VOICE_REPLIES_PER_DAY)
+        text = sarvam.translate(text, who["lang"])  # not cached: it holds a name
+    link = f"{_origin(request)}/m/{who['token']}"
+    return {"text": f"{text}\n{link}", "who": who["name"]}
+
+
+def _origin(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0]
+    return f"{'https' if proto == 'https' else 'http'}://{request.headers.get('host', 'localhost')}"
+
+
+@app.post("/api/g/{token}/agenda")
+def agenda(token: str):
+    """The note that opens the next meeting: what was promised and is still not done."""
+    g = group_of(token)
+    todo = store.rows("SELECT p.task,p.due,p.due_date,b.name FROM promises p LEFT JOIN members b ON b.id=p.member_id JOIN meetings m ON m.id=p.meeting_id "
+                      "WHERE p.group_id=? AND p.status='pending' ORDER BY m.held_on,p.id", g["id"])
+    done = store.one("SELECT count(*) n FROM promises WHERE group_id=? AND status='done'", g["id"])["n"]
+    if not todo:
+        raise Fail(409, "Nothing is pending, so there is nothing to read out.")
+    say = [f"Before we start: {done} job{'s are' if done != 1 else ' is'} finished and {len(todo)} {'are' if len(todo) != 1 else 'is'} still pending."]
+    say += [f"{p['name'] or 'No one yet'}: {p['task']}{', ' + pipeline.when(p) if pipeline.when(p) else ''}." for p in todo[:12]]
+    if len(todo) > 12:
+        say.append(f"And {len(todo) - 12} more.")
+    english = "\n".join(say)
+    if not sarvam.ready:
+        return {"text": english, "audio": None, "lang": "en-IN"}
+    _cap("replies", config.VOICE_REPLIES_PER_DAY)
+    text, spoken = sarvam.translate(english, g["lang"]), None
+    if config.LANGS[g["lang"]][2]:
+
+        spoken = "data:audio/mpeg;base64," + base64.b64encode(sarvam.speak(text, g["lang"])).decode()
+    return {"text": text, "audio": spoken, "lang": g["lang"]}
+
+
+# ---------------------------------------------------------------- proof clips
+def _clip(group_id: int, kind: str, iid: int) -> FileResponse:
+    p = item_of(kind, group_id, iid)
+    if not p["audio"] or not p["first"]:
+        _missing("There is no recording for this.")
+    lines = json.loads(p["lines"])
+    out = config.DATA / f"clip-{p['meeting_id']}-{p['first']}-{p['last']}.mp3"
+    if not out.exists():
+        audio.clip(_source(p["audio"]), lines[p["first"] - 1]["s"], lines[p["last"] - 1]["e"], out)
+    return FileResponse(out, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _source(name: str) -> Path:
+    return config.SAMPLE / "meeting.mp3" if name == "sample" else config.DATA / name
+
+
+@app.get("/api/g/{token}/clip/{kind}/{iid}.mp3")
+def clip_for_group(token: str, kind: str, iid: int):
+    return _clip(group_of(token)["id"], kind, iid)
+
+
+@app.get("/api/g/{token}/recording/{mid}.mp3")
+def whole_recording(token: str, mid: int):
+    """The meeting from start to end. Only the organiser can hear it: members get the moments behind each decision."""
+    m = meeting_of(group_of(token), mid)
+    return FileResponse(_source(m["audio"]), media_type="audio/mpeg") if m["audio"] else _missing("There is no recording for this.")
+
+
+@app.get("/api/g/{token}/voice/{mid}/{voice}.mp3")
+def voice_sample(token: str, mid: int, voice: str):
+    """A few seconds of one voice, so the organiser can tell who it is."""
+    m = meeting_of(group_of(token), mid)
+    mine = [(l["e"] - l["s"], i) for i, l in enumerate(json.loads(m["lines"]), 1) if l["v"] == voice]
+    if not mine or not m["audio"]:
+        _missing("There is no recording of this voice.")
+    i = max((x for x in mine if x[0] <= 12), default=max(mine))[1]
+    l = json.loads(m["lines"])[i - 1]
+    out = config.DATA / f"clip-{mid}-v{i}.mp3"
+    if not out.exists():
+        audio.clip(_source(m["audio"]), l["s"], min(l["e"], l["s"] + 12), out)
+    return FileResponse(out, media_type="audio/mpeg")
+
+
+# ---------------------------------------------------------------- proof in the reader's language
+def _quote_in(group_id: int, kind: str, iid: int, lang: str) -> dict:
+    """The words stay as they were spoken. This adds what they mean for someone who does not know that language."""
+    item, _ = item_of(kind, group_id, iid), _cap("replies", config.VOICE_REPLIES_PER_DAY)
+    def mean(l: dict) -> str:
+        try:
+            return sarvam.translate(l["text"], _lang(lang), "auto")
+        except SarvamError:
+            return ""  # already in this language, or not clear enough to translate
+    return {"lines": list(pipeline.calls.map(mean, quote(item, lambda l: "")))}
+
+
+@app.post("/api/g/{token}/meaning/{kind}/{iid}")
+def meaning_for_group(token: str, kind: str, iid: int, lang: str = "en-IN"):
+    return _quote_in(group_of(token)["id"], kind, iid, lang)
+
+
+@app.post("/api/m/{token}/meaning/{kind}/{iid}")
+def meaning_for_member(token: str, kind: str, iid: int):
+    b = member_of(token)
+    if not item_of(kind, b["group_id"], iid)["shared"]:
+        _missing("This meeting is not shared yet.")
+    return _quote_in(b["group_id"], kind, iid, b["lang"])
+
+
+# ---------------------------------------------------------------- one member's page
+class Choice(BaseModel):
+    lang: str
+
+
+@app.put("/api/m/{token}/lang")
+def choose_language(token: str, c: Choice):
+    b = member_of(token)
+    store.update("members", b["id"], lang=_lang(c.lang))
+    new = _messages(b["group_id"])[:1]
+    if new and new[0]["status"] == "ready" and sarvam.ready and c.lang != new[0]["lang"] and not store.one("SELECT 1 FROM spoken WHERE message_id=? AND lang=?", new[0]["id"], c.lang):
+        pipeline.saying.submit(pipeline.say_in, new[0]["id"], c.lang)
+    return {"ok": True}
+
+
+@app.post("/api/m/{token}/letter/{mid}")
+def letter(token: str, mid: int):
+    """Writes this meeting's letter in the language the member has just chosen."""
+    b = member_of(token)
+    m = store.one(f"SELECT m.* FROM meetings m WHERE m.id=? AND m.group_id=? AND {store.SHARED}", mid, b["group_id"]) or _missing("This meeting is not shared yet.")
+    if not sarvam.ready:
+        raise Fail(503, "No Sarvam API key is set, so voice notes cannot be made yet.")
+    _cap("replies", config.VOICE_REPLIES_PER_DAY)
+    pipeline.letter_in(m, b)
+    return {"ok": True}
+
+
+@app.get("/api/m/{token}")
+def get_member(token: str):
+    b = member_of(token)
+    lang, gid = b["lang"], b["group_id"]
+    tr = pipeline.cached(pipeline.record_texts(gid), lang)
+    out = []
+    for m in store.rows(f"SELECT m.* FROM meetings m WHERE m.group_id=? AND {store.SHARED} AND m.source='audio' ORDER BY m.held_on DESC,m.id DESC LIMIT 6", gid):
+        v = view_meeting(m, full=False, tr=tr)
+        br = pipeline.letter_for(m["id"], b)
+        v["brief"] = {"text": br["text"], "audio": bool(br["audio"])} if br else None
+        v["summary"] = pipeline.summary_of(m, lang)
+        v["unwritten"] = not br and sarvam.ready  # they changed their language, so this letter has to be written again
+        for k in ("promises", "updates", "removed_jobs"):
+            v.pop(k)
+        out.append(v)
+    mine = store.rows("SELECT p.*,m.held_on,m.audio,m.source,m.lines,m.voices,m.group_id AS gid FROM promises p JOIN meetings m ON m.id=p.meeting_id "
+                      f"WHERE p.member_id=? AND {store.SHARED} AND p.status!='dropped' ORDER BY p.status='done',m.held_on DESC", b["id"])
+    jobs = []
+    for p in mine:
+        jobs.append({"id": p["id"], "task": tr.get(p["task"], p["task"]), "due": "" if p["due_date"] else tr.get(p["due"], p["due"]), "due_date": p["due_date"], "status": p["status"],
+                     "accepted": p["accepted"] >= 0.6, "held_on": p["held_on"], "has_audio": bool(p["audio"]), "quote": quote(p, pipeline.speaker(p))} | (lambda h: h | {"before": [
+                         {"task": tr.get(x["task"], x["task"]), "due": "" if x["due_date"] else tr.get(x["due"], x["due"]), "due_date": x["due_date"], "on": x["on"]} for x in h["before"]]})(changes.job_for(p, b["id"])))
+    lost = [x | {"task": tr.get(x["task"], x["task"])} for x in changes.jobs_lost(b["id"], gid)]
+    said = None
+    for n in _messages(gid)[:1]:  # the newest one only
+        r = store.one("SELECT text,audio,own FROM spoken WHERE message_id=? AND lang=?", n["id"], lang)
+        said = {"id": n["id"], "from": n["name"], "created": n["created"], "original": n["lang"], "lang": lang if r else n["lang"], "text": r["text"] if r else n["text"],
+                "has_audio": bool(r["audio"]) if r else True, "own": bool(r and r["own"]), "coming": not r and lang != n["lang"] and n["status"] == "working"}
+    return {"name": b["name"], "group": b["group_name"], "lang": lang, "jobs": jobs, "lost": lost, "deleted": changes.meetings_lost(gid), "meetings": out, "message": said, "live": sarvam.ready,
+            "talk": bool(sarvam.can_talk and out and config.LANGS[lang][2]), "cast": _all_of(gid)}
+
+
+def _all_of(gid: int) -> dict | None:
+    g = store.one("SELECT token FROM groups WHERE id=? AND example>0", gid)
+    return {"organiser": g["token"], "people": _cast(gid)} if g else None
+
+
+@app.post("/api/m/{token}/talk")
+async def talk(token: str):
+    """Opens one live talk with the voice agent about this person's latest meeting. The agent is told what this page already shows, and nothing else."""
+    b = member_of(token)
+    m = store.one(f"SELECT m.* FROM meetings m WHERE m.group_id=? AND {store.SHARED} AND m.source='audio' ORDER BY m.held_on DESC,m.id DESC", b["group_id"]) or _missing("Nothing has been shared yet. Come back after the next meeting.")
+    if not sarvam.can_talk or not config.LANGS[b["lang"]][2]:
+        raise Fail(503, "Talking is not switched on here. Read your letter, or listen to it.")
+    _cap("talks", config.TALKS_PER_DAY)
+    url = await run_in_threadpool(sarvam.talk_address, f"member-{b['id']}")
+    return {"url": url, "seconds": config.TALK_SECONDS, "language": config.LANGS[b["lang"]][0],
+            "variables": {"member_name": b["name"], "group_name": b["group_name"], "record": pipeline.talk_facts(m, b)}}
+
+
+@app.get("/api/m/{token}/clip/{kind}/{iid}.mp3")
+def clip_for_member(token: str, kind: str, iid: int):
+    b = member_of(token)
+    if not item_of(kind, b["group_id"], iid)["shared"]:
+        _missing("This meeting is not shared yet.")
+    return _clip(b["group_id"], kind, iid)
+
+
+@app.get("/api/m/{token}/brief/{mid}.mp3")
+def brief_audio(token: str, mid: int):
+    b = member_of(token)
+    r = store.one("SELECT 1 FROM meetings WHERE id=? AND group_id=?", mid, b["group_id"]) and pipeline.letter_for(mid, b)
+    if not r or not r["audio"]:
+        _missing("There is no voice note for this meeting.")
+    f = config.SAMPLE / r["audio"][7:] if r["audio"].startswith("sample/") else config.DATA / r["audio"]
+    return FileResponse(f, media_type="audio/mpeg")
+
+
+@app.post("/api/m/{token}/reply")
+async def reply(token: str, kind: str = Form(...), item: int = Form(...), text: str = Form("", max_length=600),
+                intent: str = Form(""), file: UploadFile | None = File(None)):
+    b = member_of(token)
+    if kind not in ("point", "promise"):
+        _missing("Not found.")
+    it = item_of(kind, b["group_id"], item)
+    if not it["shared"]:
+        _missing("This meeting is not shared yet.")
+    if kind == "promise" and it["member_id"] != b["id"]:
+        raise Fail(403, "This job belongs to someone else.")
+
+    said = " ".join(text.split())
+    if (file is not None or said) and sarvam.ready:
+        _cap("replies", config.VOICE_REPLIES_PER_DAY)
+    if file is not None:
+        names = [r["name"] for r in store.rows("SELECT name FROM members WHERE group_id=?", b["group_id"])]
+        said, _ = await _dictated(file, b["lang"], names, "Someone is saying how a job they took on is going." if kind == "promise"
+                                  else "Someone is answering a decision made at their community meeting.")
+    about = it["title"] if kind == "point" else it["task"]
+    if intent in pipeline.INTENTS[kind]:
+        english, sure, settled = said, 1.0, 1
+    elif said and sarvam.ready:
+        english = await run_in_threadpool(sarvam.translate, said, "en-IN", b["lang"]) if b["lang"] != "en-IN" else said
+        intent, sure = await run_in_threadpool(pipeline.read_reply, kind, about, english)
+        settled = int(sure >= 0.7 and intent != "other")
+    else:
+        raise Fail(422, "Say or choose an answer.")
+    rid = store.insert("replies", member_id=b["id"], text=said, english=english, intent=intent, sure=sure, settled=settled,
+                       created=time.time(), **{f"{kind}_id": item})
+    if settled:
+        _apply(kind, item, intent)
+    return {"id": rid, "heard": said, "intent": intent, "settled": bool(settled)}
+
+
+class Confirm(BaseModel):
+    intent: str
+
+
+@app.post("/api/m/{token}/reply/{rid}/confirm")
+def confirm_reply(token: str, rid: int, c: Confirm):
+    b = member_of(token)
+    r = store.one("SELECT * FROM replies WHERE id=? AND member_id=?", rid, b["id"]) or _missing("This reply was deleted.")
+    kind = "point" if r["point_id"] else "promise"
+    if c.intent not in pipeline.INTENTS[kind]:
+        raise Fail(422, "Choose one of the answers.")
+    store.update("replies", rid, intent=c.intent, settled=1)
+    _apply(kind, r[f"{kind}_id"], c.intent)
+    return {"ok": True}
+
+
+def _apply(kind: str, iid: int, intent: str) -> None:
+    # A reply never rewrites a decision: it is attached to it, for the organiser to see.
+    if kind == "promise" and intent in ("done", "not_yet", "cannot"):
+        store.update("promises", iid, status="done" if intent == "done" else "pending")
+
+
+# ---------------------------------------------------------------- real results, for the front page
+@app.get("/api/sample")
+def sample():
+    """The letters the example meeting really produced."""
+    if not example.RESULT.exists():
+        return {"letters": [], "cloth": None}
+    d, people = json.loads(example.RESULT.read_text(encoding="utf-8")), example.SCRIPT["members"]
+    m = {"source": "audio", "seconds": d["seconds"], "lines": json.dumps(d["lines"]), "voices": json.dumps(d["voices"])}
+    first = lambda v: people[d["voices"][v]]["name"].split()[0] if d["voices"].get(v) is not None else ""
+    return {"cloth": cloth(m, d["points"]), "seconds": d["seconds"], "lines": [{"who": first(l["v"]), "voice": list(d["voices"]).index(l["v"]), "s": l["s"], "e": l["e"], "text": l["t"]} for l in d["lines"]],
+            "letters": [{"name": people[b["member"]]["name"], "lang": people[b["member"]]["lang"], "text": b["text"], "english": b["english"],
+                         "audio": f"/api/sample/{b['member']}.mp3" if b.get("audio") else None} for b in sorted(d["briefs"], key=lambda b: b["member"])]}
+
+
+@app.get("/api/sample/meeting.mp3")
+def sample_meeting():
+    f = config.SAMPLE / "meeting.mp3"
+    return FileResponse(f, media_type="audio/mpeg") if f.exists() else _missing("There is no recording for this.")
+
+
+@app.get("/api/sample/real")
+def sample_real():
+    """Three moments from two real recordings, as Faisla heard them. The recordings are from Indic DiarBench (CC BY 4.0), see README."""
+    return FileResponse(config.SAMPLE / "real.json", media_type="application/json")
+
+
+@app.get("/api/sample/real/{n}.mp3")
+def sample_real_audio(n: int):
+    f = config.SAMPLE / f"real-{n}.mp3"
+    return FileResponse(f, media_type="audio/mpeg") if f.exists() else _missing("There is no recording for this.")
+
+
+@app.get("/api/sample/choices")
+def sample_choices():
+    """The other ways the example meeting can go in the story, and what Faisla made of each. See app/choices.py."""
+    return FileResponse(config.SAMPLE / "choices.json", media_type="application/json")
+
+
+@app.get("/api/sample/choices.mp3")
+def sample_choice_lines():
+    return FileResponse(config.SAMPLE / "choices.mp3", media_type="audio/mpeg")
+
+
+@app.get("/api/sample/choice/{way}.mp3")
+def sample_choice_letter(way: str):
+    f = config.SAMPLE / f"choice-{way}.mp3"
+    return FileResponse(f, media_type="audio/mpeg") if re.fullmatch(r"[a-z]+-[a-z]+", way) and f.exists() else _missing("There is no recording for this.")
+
+
+@app.get("/api/sample/{n}.mp3")
+def sample_audio(n: int):
+    f = config.SAMPLE / f"brief-{n}.mp3"
+    return FileResponse(f, media_type="audio/mpeg") if f.exists() else _missing("There is no recording for this.")
+
+
+# ---------------------------------------------------------------- pages
+mimetypes.add_type("text/javascript", ".js")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.get("/")
+@app.get("/new")
+@app.get("/login")
+@app.get("/story")
+@app.get("/g/{token}")
+@app.get("/g/{token}/{rest:path}")
+@app.get("/m/{token}")
+def page(token: str = "", rest: str = ""):
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})

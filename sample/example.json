@@ -1,0 +1,279 @@
+{
+ "audio": true,
+ "seconds": 81.188438,
+ "lines": [
+  {
+   "v": "0",
+   "s": 0.01,
+   "e": 9.19,
+   "t": "सब आ गए? चलिए शुरू करते हैं। मैं Meena, आज की meeting मैं चला रही हूँ। पहली बात, lift पिछले महीने 4 बार बंद हुई है।"
+  },
+  {
+   "v": "1",
+   "s": 9.79,
+   "e": 15.57,
+   "t": "Raman here. I use a wheelchair, so when the lift stops, I cannot leave my flat."
+  },
+  {
+   "v": "2",
+   "s": 16.17,
+   "e": 20.61,
+   "t": "ನಾನು Suresh. Lift repair ಮಾಡಿಸೋಣ. Company-ಯವರು ₹18,000 ಹೇಳಿದ್ದಾರೆ."
+  },
+  {
+   "v": "3",
+   "s": 21.27,
+   "e": 27.33,
+   "t": "Farida from four hundred and two, that is fine, but please take two more quotes before we pay."
+  },
+  {
+   "v": "0",
+   "s": 27.91,
+   "e": 32.93,
+   "t": "ठीक है, lift की मरम्मत करवाएंगे, ₹18000 तक, सब सहमत हैं?"
+  },
+  {
+   "v": "3",
+   "s": 33.55,
+   "e": 34.67,
+   "t": "Yes, agreed."
+  },
+  {
+   "v": "2",
+   "s": 34.67,
+   "e": 36.31,
+   "t": "हाँ, agree."
+  },
+  {
+   "v": "3",
+   "s": 36.81,
+   "e": 39.85,
+   "t": "Agreed. I will get the two quotes by Friday."
+  },
+  {
+   "v": "0",
+   "s": 40.41,
+   "e": 45.65,
+   "t": "अब maintenance, मैं चाहती हूँ कि January से ₹2500 की जगह ₹3000 हो।"
+  },
+  {
+   "v": "2",
+   "s": 46.27,
+   "e": 48.39,
+   "t": "नहीं, ₹500 ज्यादा हो गया।"
+  },
+  {
+   "v": "3",
+   "s": 47.37,
+   "e": 49.95,
+   "t": "Rent is already high. I do not agree either."
+  },
+  {
+   "v": "0",
+   "s": 50.61,
+   "e": 55.17,
+   "t": "अच्छा, इस पर अभी फैसला नहीं हुआ, अगली बार हिसाब दिखाकर बात करेंगे।"
+  },
+  {
+   "v": "1",
+   "s": 55.77,
+   "e": 58.29,
+   "t": "Meena, can you share the accounts before that?"
+  },
+  {
+   "v": "0",
+   "s": 58.83,
+   "e": 62.75,
+   "t": "हाँ, मैं 5 January तक हिसाब WhatsApp group में डाल दूँगी।"
+  },
+  {
+   "v": "2",
+   "s": 63.39,
+   "e": 66.27,
+   "t": "Pump service ಮುಗಿದಿದೆ. ಕಳೆದ ವಾರ ಮಾಡಿಸಿದೆ."
+  },
+  {
+   "v": "0",
+   "s": 66.91,
+   "e": 70.85,
+   "t": "बढ़िया, सीढ़ियों की light अभी बाकी है, electrician नहीं आया?"
+  },
+  {
+   "v": "1",
+   "s": 71.43,
+   "e": 73.37,
+   "t": "What about parking for visitors?"
+  },
+  {
+   "v": "3",
+   "s": 73.93,
+   "e": 77.13,
+   "t": "Let us talk about it next month. It is getting late."
+  },
+  {
+   "v": "0",
+   "s": 77.75,
+   "e": 81.09,
+   "t": "ठीक है। Parking अगली meeting में। सबको धन्यवाद।"
+  }
+ ],
+ "voices": {
+  "0": 0,
+  "1": 3,
+  "2": 1,
+  "3": 2
+ },
+ "points": [
+  {
+   "title": "Lift repair up to ₹18,000 with two more quotes",
+   "detail": "Farida Shaikh asked to take two more quotes before paying the ₹18,000 repair cost.",
+   "status": "agreed",
+   "sure": 0.96,
+   "check_note": "",
+   "first": 2,
+   "last": 8
+  },
+  {
+   "title": "Increase maintenance from ₹2500 to ₹3000 from January",
+   "detail": "Suresh Gowda and Farida Shaikh opposed the increase, so the matter was deferred.",
+   "status": "disputed",
+   "sure": 0.931,
+   "check_note": "",
+   "first": 9,
+   "last": 12
+  },
+  {
+   "title": "Visitor parking",
+   "detail": "Farida Shaikh said it is getting late and suggested talking next month.",
+   "status": "open",
+   "sure": 0.925,
+   "check_note": "",
+   "first": 17,
+   "last": 19
+  }
+ ],
+ "promises": [
+  {
+   "member": 2,
+   "task": "Get two more quotes for the lift repair",
+   "due": "by Friday",
+   "due_date": "2026-12-25",
+   "status": "pending",
+   "accepted": 0.971,
+   "first": 8,
+   "last": 8
+  },
+  {
+   "member": 0,
+   "task": "Share accounts in the WhatsApp group",
+   "due": "by 5 January",
+   "due_date": "2027-01-05",
+   "status": "pending",
+   "accepted": 0.979,
+   "first": 14,
+   "last": 14
+  }
+ ],
+ "updates": [
+  {
+   "earlier": 0,
+   "state": "done",
+   "first": 15,
+   "last": 15
+  },
+  {
+   "earlier": 1,
+   "state": "pending",
+   "first": 16,
+   "last": 16
+  }
+ ],
+ "briefs": [
+  {
+   "member": 0,
+   "text": "नमस्ते मीना कुलकर्णी, आपने 5 जनवरी तक WhatsApp ग्रुप में हिसाब शेयर करना है। 20 दिसंबर की मीटिंग में यह तय हुआ कि लिफ्ट की मरम्मत 18000 रुपये तक होगी और दो और कोट्स लिए जाएंगे। फारिदा शेख ने 18000 रुपये की मरम्मत लागत देने से पहले दो और कोट्स लेने को कहा। 2500 से 3000 रुपये तक मेंटेनेंस बढ़ाने का फैसला नहीं हुआ क्योंकि सुरेश गौड़ा और फारिदा शेख ने इसका विरोध किया। विजिटर पार्किंग पर भी बात नहीं हुई और फारिदा शेख ने कहा कि अगले महीने बात करें।",
+   "english": "Hello Meena Kulkarni, you have to share accounts in the WhatsApp group by 5 January. In the 20 December meeting, it was decided that lift repair will be up to 18000 rupees and two more quotes will be taken. Farida Shaikh asked to take two more quotes before paying the 18000 rupees repair cost. The decision to increase maintenance from 2500 to 3000 rupees was not made because Suresh Gowda and Farida Shaikh opposed it. Visitor parking was also not discussed and Farida Shaikh said to talk next month.",
+   "audio": "sample/brief-0.mp3"
+  },
+  {
+   "member": 1,
+   "text": "ನಮಸ್ಕಾರ ಸುರೇಶ್ ಗೌಡ, ಡಿಸೆಂಬರ್ 20 ರಂದು ಸೊಸೈಟಿ ಮೀಟಿಂಗ್ ನಡೆಯಿತು. ಲಿಫ್ಟ್ ರಿಪೇರಿ ಬಗ್ಗೆ 18000 ರೂಪಾಯಿ ವರೆಗೆ ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್ ತರಿಸಿಕೊಳ್ಳಲು ನಿರ್ಧಾರವಾಯಿತು. ಫರೀದಾ ಶೇಕ್ ಅವರು 18000 ರೂಪಾಯಿ ರಿಪೇರಿ ವೆಚ್ಚ ಪಾವತಿಸುವ ಮೊದಲು ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್ ತರಿಸಿಕೊಳ್ಳಲು ಹೇಳಿದರು. ನಿರ್ವಹಣಾ ಶುಲ್ಕ 2500 ರೂಪಾಯಿ ಇಂದ 3000 ರೂಪಾಯಿ ಗೆ ಹೆಚ್ಚಿಸುವ ಬಗ್ಗೆ ಜನರು ಒಪ್ಪಲಿಲ್ಲ, ಹಾಗಾಗಿ ಅದನ್ನು ಮುಂದೂಡಲಾಯಿತು. ವಿಸಿಟರ್ ಪಾರ್ಕಿಂಗ್ ಬಗ್ಗೆ ಫರೀದಾ ಶೇಕ್ ಅವರು ಮುಂದಿನ ತಿಂಗಳು ಮಾತನಾಡೋಣ ಎಂದು ಹೇಳಿದರು.",
+   "english": "Hello Suresh Gowda, the society meeting was held on December 20. The group decided to get two more quotes for lift repair up to 18000 rupees. Farida Shaikh asked to take two more quotes before paying the 18000 rupees repair cost. People disagreed about increasing maintenance from 2500 rupees to 3000 rupees from January, so the matter was deferred. Farida Shaikh said it is getting late and suggested talking about visitor parking next month.",
+   "audio": "sample/brief-1.mp3"
+  },
+  {
+   "member": 2,
+   "text": "Hello Farida Shaikh, you agreed to get two more quotes for the lift repair by 25 December. The group decided to do the lift repair up to ₹18,000 with two more quotes. The group did not decide to increase maintenance from ₹2500 to ₹3000 from January because Suresh Gowda and Farida Shaikh opposed it, so the matter was deferred. Visitor parking was left for later. Farida Shaikh said it is getting late and suggested talking next month.",
+   "english": "Hello Farida Shaikh, you agreed to get two more quotes for the lift repair by 25 December. The group decided to do the lift repair up to ₹18,000 with two more quotes. The group did not decide to increase maintenance from ₹2500 to ₹3000 from January because Suresh Gowda and Farida Shaikh opposed it, so the matter was deferred. Visitor parking was left for later. Farida Shaikh said it is getting late and suggested talking next month.",
+   "audio": "sample/brief-2.mp3"
+  },
+  {
+   "member": 3,
+   "text": "வணக்கம் ராமன் ஐயர். டிசம்பர் 20 அன்று சொசைட்டி மீட்டிங் நடந்தது. லிப்ட் ரிப்பேர் செய்வதற்கு 18000 ரூபாய் வரை இரண்டு கூடுதல் கோட்ஸ் எடுக்க வேண்டும் என்று முடிவு செய்யப்பட்டது. ஃபரிதா ஷேக் இரண்டு கோட்ஸ் எடுக்கும் வரை 18000 ரூபாய் கொடுக்க வேண்டாம் என்று கேட்டார். பராமரிப்பு கட்டணம் 2500 ரூபாயில் இருந்து 3000 ரூபாயாக அதிகரிக்க ஜனவரி முதல் எடுக்கப்பட்ட முடிவு இல்லை. சுரேஷ் கௌடா மற்றும் ஃபரிதா ஷேக் இதை எதிர்த்ததால் அது ஒத்திவைக்கப்பட்டது. விசிட்டர் பார்க்கிங் பற்றி அடுத்த மாதம் பேசலாம் என்று ஃபரிதா ஷேக் கூறினார்.",
+   "english": "Hello Raman Iyer. The society meeting was held on December 20. It was decided that two more quotes should be taken for lift repair up to ₹18,000. Farida Shaikh asked to take two more quotes before paying the ₹18,000 repair cost. The increase of maintenance from ₹2500 to ₹3000 from January was not decided because Suresh Gowda and Farida Shaikh opposed it, so the matter was deferred. Farida Shaikh said it is getting late and suggested talking about visitor parking next month.",
+   "audio": "sample/brief-3.mp3"
+  }
+ ],
+ "summaries": {
+  "hi-IN": "समूह ने लिफ्ट की मरम्मत 18,000 रुपये तक के लिए दो और कोट्स लेने का निर्णय लिया। फ़रीदा शेख़ 25 दिसंबर तक लिफ्ट की मरम्मत के लिए दो और कोट्स लेंगी। मीना कुलकर्णी 5 जनवरी तक व्हाट्सऐप ग्रुप में हिसाब शेयर करेंगी। जनवरी से रखरखाव को 2500 रुपये से बढ़ाकर 3000 रुपये करने पर लोगों की असहमति के कारण यह तय नहीं हुआ। विज़िटर पार्किंग को बाद के लिए छोड़ दिया गया।",
+  "en-IN": "The group decided to repair the lift up to ₹18,000 after getting two more quotes. Farida Shaikh will get two more quotes for the lift repair by 25 December. Meena Kulkarni will share accounts in the WhatsApp group by 5 January. The group did not decide to increase maintenance from ₹2500 to ₹3000 from January because people disagreed. Visitor parking was left for later.",
+  "bn-IN": "গ্রুপ লিফট মেরামতের জন্য 18,000 টাকা পর্যন্ত দুটি আরও কোট নেওয়ার সিদ্ধান্ত নিয়েছে। ফরিদা শেখ 25 ডিসেম্বর পর্যন্ত লিফট মেরামতের জন্য আরও দুটি কোট সংগ্রহ করবেন। মীনা কুলকার্নি 5 জানুয়ারি পর্যন্ত হোয়াটসঅ্যাপ গ্রুপে হিসাব শেয়ার করবেন। জানুয়ারি থেকে রক্ষণাবেক্ষণ 2500 টাকা থেকে 3000 টাকা বৃদ্ধি নিয়ে মতবিরোধ থাকায় এটি সিদ্ধান্ত নেওয়া হয়নি। ভিজিটর পার্কিং পরে আলোচনার জন্য রেখে দেওয়া হয়েছে।",
+  "gu-IN": "ગ્રુપ દ્વારા નક્કી કરવામાં આવ્યું છે કે લિફ્ટ રિપેર 18,000 રૂપિયા સુધી બે વધુ ક્વોટ્સ સાથે કરવામાં આવશે. ફરિદા શેખ 25 ડિસેમ્બર સુધીમાં લિફ્ટ રિપેર માટે બે વધુ ક્વોટ્સ મેળવવાનું કામ કરશે. મીના કુલકર્ણી 5 જાન્યુઆરી સુધીમાં વોટ્સએપ ગ્રુપમાં એકાઉન્ટ્સ શેર કરવાનું કામ કરશે. જાન્યુઆરીથી મેન્ટેનન્સ 2500 રૂપિયાથી 3000 રૂપિયા સુધી વધારો નક્કી કરવામાં આવ્યો નથી કારણ કે લોકો વચ્ચે અસંમતિ હતી. વિઝિટર પાર્કિંગનો મુદ્દો પછી માટે છોડી દેવામાં આવ્યો છે.",
+  "kn-IN": "ಗುಂಪಿನವರು ಲಿಫ್ಟ್ ರಿಪೇರಿಗಾಗಿ 18,000 ರೂಪಾಯಿ ವರೆಗೆ ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್ ತಗೊಳ್ಳಲು ನಿರ್ಧರಿಸಿದ್ದಾರೆ. ಫರೀದಾ ಶೇಖ್ ಅವರು 25 ಡಿಸೆಂಬರ್ ಒಳಗೆ ಲಿಫ್ಟ್ ರಿಪೇರಿಗಾಗಿ ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್ ತಗೊಳ್ಳಲು ಒಪ್ಪಿಕೊಂಡಿದ್ದಾರೆ. ಮೀನಾ ಕುಲಕರ್ಣಿ ಅವರು 5 ಜನವರಿ ಒಳಗೆ ವಾಟ್ಸಾಪ್ ಗ್ರೂಪ್‌ನಲ್ಲಿ ಅಕೌಂಟ್ಸ್ ಹಂಚಿಕೊಳ್ಳಲು ಒಪ್ಪಿಕೊಂಡಿದ್ದಾರೆ. ಜನವರಿಯಿಂದ ನಿರ್ವಹಣೆಯನ್ನು 2500 ರಿಂದ 3000 ರೂಪಾಯಿಗಳಿಗೆ ಹೆಚ್ಚಿಸುವ ಬಗ್ಗೆ ಜನರು ಭಿನ್ನಾಭಿಪ್ರಾಯ ಹೊಂದಿದ್ದರಿಂದ ಅದನ್ನು ನಿರ್ಧರಿಸಲಾಗಿಲ್ಲ. ವಿಸಿಟರ್ ಪಾರ್ಕಿಂಗ್ ಅನ್ನು ನಂತರಕ್ಕೆ ಬಿಡಲಾಗಿದೆ.",
+  "ml-IN": "ഗ്രൂപ്പ് ലിഫ്റ്റ് റിപ്പയർ 18,000 രൂപ വരെ രണ്ട് കൂടുതൽ ക്വോട്ട്സ് സഹിതം ചെയ്യാൻ തീരുമാനിച്ചു. ഫരീദ ഷെയ്ഖ് 25 ഡിസംബർ വരെ രണ്ട് കൂടുതൽ ക്വോട്ട്സ് എടുക്കും. മീനാ കുൽക്കർണി 5 ജനുവരി വരെ വാട്ട്സ്ആപ്പ് ഗ്രൂപ്പിൽ അക്കൗണ്ട്സ് പങ്കിടും. ജനുവരി മുതൽ മെയിന്റനൻസ് 2500 രൂപയിൽ നിന്ന് 3000 രൂപയായി വർദ്ധിപ്പിക്കുക എന്നത് ആളുകൾ വിയോജിച്ചതിനാൽ തീരുമാനമായില്ല. വിസിറ്റർ പാർക്കിംഗ് പിന്നീട് തീരുമാനിക്കും.",
+  "mr-IN": "लिफ्ट दुरुस्ती 18,000 रुपयांपर्यंत दोन आणखी कोट्ससह करायचे ठरले. फरीदा शेख 25 डिसेंबरपर्यंत लिफ्ट दुरुस्तीसाठी आणखी दोन कोट्स मिळवतील. मीना कुलकर्णी 5 जानेवारीपर्यंत व्हॉट्सॲप ग्रुपमध्ये हिशेब शेअर करतील. जानेवारीपासून देखभाल 2500 रुपयांवरून 3000 रुपयांपर्यंत वाढवणे ठरले नाही कारण लोकांचे मतभेद होते. पाहुण्यांची पार्किंग नंतर ठरवली जाईल.",
+  "od-IN": "ଗ୍ରୁପ୍ ଲିଫ୍ଟ ମରାମତି 18000 ଟଙ୍କା ପର୍ଯ୍ୟନ୍ତ ଦୁଇଟି ଅଧିକ କୋଟସ୍ ସହିତ କରିବାକୁ ନିଷ୍ପତ୍ତି ନେଇଛି। ଫରିଦା ଶେଖ 25 ଡିସେମ୍ବର ସୁଦ୍ଧା ଲିଫ୍ଟ ମରାମତି ପାଇଁ ଦୁଇଟି ଅଧିକ କୋଟସ୍ ଆଣିବେ। ମୀନା କୁଲକର୍ଣ୍ଣୀ 5 ଜାନୁଆରୀ ସୁଦ୍ଧା ହ୍ୱାଟସଆପ୍ ଗ୍ରୁପରେ ହିସାବ ସେୟାର କରିବେ। ଜାନୁଆରୀରୁ ରକ୍ଷଣାବେକ୍ଷଣ 2500 ଟଙ୍କାରୁ 3000 ଟଙ୍କାକୁ ବୃଦ୍ଧି କରିବା ବିଷୟରେ ଲୋକମାନେ ଅସହମତ ଥିବାରୁ ଏହା ନିଷ୍ପତ୍ତି ହୋଇନାହିଁ। ପରିଦର୍ଶକ ପାର୍କିଂ ବିଷୟକୁ ପରେ ଆଲୋଚନା ପାଇଁ ଛାଡ଼ି ଦିଆଯାଇଛି।",
+  "pa-IN": "ਗਰੁੱਪ ਨੇ ਫੈਸਲਾ ਕੀਤਾ ਕਿ ਲਿਫਟ ਦੀ ਮੁਰੰਮਤ 18,000 ਰੁਪਏ ਤੱਕ ਦੋ ਹੋਰ ਕੋਟਸ ਦੇ ਨਾਲ ਕੀਤੀ ਜਾਵੇਗੀ। ਫਰੀਦਾ ਸ਼ੇਖ 25 ਦਸੰਬਰ ਤੱਕ ਲਿਫਟ ਦੀ ਮੁਰੰਮਤ ਲਈ ਦੋ ਹੋਰ ਕੋਟਸ ਲੈਣਗੇ। ਮੀਨਾ ਕੁਲਕਰਨੀ 5 ਜਨਵਰੀ ਤੱਕ ਵਟਸਐਪ ਗਰੁੱਪ ਵਿੱਚ ਹਿਸਾਬ ਸਾਂਝਾ ਕਰਨਗੇ। ਜਨਵਰੀ ਤੋਂ ਰੱਖ-ਰਖਾਅ 2500 ਰੁਪਏ ਤੋਂ 3000 ਰੁਪਏ ਤੱਕ ਵਧਾਉਣ ਬਾਰੇ ਲੋਕ ਅਸਹਿਮਤ ਸਨ, ਇਸ ਲਈ ਇਹ ਫੈਸਲਾ ਨਹੀਂ ਹੋਇਆ। ਵਿਜ਼ਿਟਰ ਪਾਰਕਿੰਗ ਬਾਰੇ ਵੀ ਬਾਅਦ ਵਿੱਚ ਫੈਸਲਾ ਲਿਆ ਜਾਵੇਗਾ।",
+  "ta-IN": "குழு லிப்ட் பழுதுபார்ப்பதற்கு 18,000 ரூபாய் வரை இரண்டு கூடுதல் கோட்டுகளுடன் முடிவு செய்தது. ஃபரிதா ஷேக் 25 டிசம்பருக்குள் இரண்டு கூடுதல் கோட்டுகளைப் பெற வேண்டும். மீனா குல்கர்னி 5 ஜனவரிக்குள் வாட்ஸ்அப் குழுவில் கணக்குகளைப் பகிர வேண்டும். ஜனவரி முதல் பராமரிப்பு கட்டணத்தை 2500 இலிருந்து 3000 ஆக அதிகரிக்க வேண்டும் என்பது மக்கள் கருத்து வேறுபாடு காரணமாக முடிவு செய்யப்படவில்லை. வருகையாளர் வாகன நிறுத்தம் பின்னர் விட்டு வைக்கப்பட்டது.",
+  "te-IN": "గ్రూప్ లిఫ్ట్ రిపేర్ 18000 రూపాయల వరకు రెండు మరిన్ని కోట్స్ తో చేయాలని నిర్ణయించింది. ఫరీదా షేక్ 25 డిసెంబర్ లోపు లిఫ్ట్ రిపేర్ కోసం మరో రెండు కోట్స్ తీసుకోవాలి. మీనా కులకర్ణి 5 జనవరి లోపు వాట్సాప్ గ్రూప్ లో అకౌంట్స్ పంచుకోవాలి. జనవరి నుండి మెయింటెనెన్స్ 2500 నుండి 3000 రూపాయలకు పెంచడం గురించి ప్రజలు విభేదించినందున అది నిర్ణయించబడలేదు. విజిటర్ పార్కింగ్ గురించి తర్వాత నిర్ణయిస్తారు.",
+  "as-IN": "গোটটোৱে লিফ্ট মেৰামতিৰ বাবে 18,000 টকা পৰ্যন্ত দুটা অধিক কোটছ লোৱাৰ সিদ্ধান্ত লৈছে। ফাৰিদা শেখে 25 ডিচেম্বৰৰ ভিতৰত লিফ্ট মেৰামতিৰ বাবে দুটা অধিক কোটছ সংগ্ৰহ কৰিব। মীনা কুলকাৰ্ণীয়ে 5 জানুৱাৰীৰ ভিতৰত হোৱাটছএপ গ্ৰুপত একাউণ্টছ শ্বেয়াৰ কৰিব। জানুৱাৰীৰ পৰা মেৰামতিৰ মাচুল 2500 টকাৰ পৰা 3000 টকালৈ বৃদ্ধি কৰাৰ বিষয়ে মানুহে একমত নোহোৱাৰ বাবে এইটো সিদ্ধান্ত লোৱা হোৱা নাই। দৰ্শনাৰ্থীৰ পাৰ্কিং পিছত আলোচনা কৰা হ'ব।",
+  "kok-IN": "गटानान लिफ्ट दुरुस्ती 18,000 रुपयां मेरेन दोन आनीक कोट्स हाडपाचो निर्णय घेतलो. फरीदा शेख 25 डिसेंबर मेरेन लिफ्ट दुरुस्ती खातीर दोन आनीक कोट्स हाडटली. मीना कुलकर्णी 5 जानेवारी मेरेन व्हॉट्सॲप ग्रुपान हिशोब शेअर करतली. जानेवारी सावन देखभाल 2500 रुपयां वयल्यान 3000 रुपयां मेरेन वाडोवपाचो निर्णय गटान घेवंक ना कारण लोकांचो ताचेर मतभेद आशिल्लो. भेट दिवप्यांची पार्किंग फुडें सोडल्या.",
+  "mai-IN": "समूह लिफ्ट मरम्मत लेल 18,000 रुपैया धरि दूटा आओर कोट प्राप्त करबाक निर्णय लेलक। फरीदा शेख 25 दिसंबर धरि लिफ्ट मरम्मत लेल दूटा आओर कोट प्राप्त करबाक काज लेलक। मीना कुलकर्णी 5 जनवरी धरि व्हाट्सएप समूह मे हिसाब साझा करबाक काज लेलक। समूह जनवरी सँ रखरखाव 2500 रुपैया सँ 3000 रुपैया धरि बढ़ानाइ पर सहमत नहि भेल। आगंतुक पार्किंग पर बाद मे विचार कएल जाएत।",
+  "ne-IN": "समितिले लिफ्ट मर्मतका लागि थप 2 वटा कोट्स सहित ₹18,000 सम्म खर्च गर्ने निर्णय गर्यो। फरिदा शेखले 25 डिसेम्बर सम्म लिफ्ट मर्मतका लागि थप 2 वटा कोट्स ल्याउने काम गर्नुहुनेछ। मीना कुलकर्णीले 5 जनवरी सम्म ह्वाट्सएप ग्रुपमा हिसाब साझा गर्ने काम गर्नुहुनेछ। जनवरीदेखि मर्मतसम्भार शुल्क ₹2500 बाट ₹3000 मा बढाउने विषयमा मानिसहरूबीच मतभेद भएकाले निर्णय हुन सकेन। आगन्तुक पार्किङको विषयलाई पछि छोडिएको छ।",
+  "ur-IN": "لفٹ کی مرمت 18,000 روپے تک دو مزید کوٹس کے ساتھ کی جائے گی۔ فریدہ شیخ 25 دسمبر تک لفٹ کی مرمت کے لیے دو مزید کوٹس حاصل کریں گی۔ مینا کلکرنی 5 جنوری تک واٹس ایپ گروپ میں حسابات شیئر کریں گی۔ جنوری سے مینٹیننس 2500 سے 3000 روپے تک بڑھانے پر لوگ متفق نہیں تھے۔ زائرین کی پارکنگ کو بعد میں چھوڑ دیا گیا ہے۔"
+ },
+ "translations": {
+  "hi-IN": {
+   "Call an electrician for the stair lights": "सीढ़ियों की लाइट के लिए एक इलेक्ट्रीशियन को बुलाना",
+   "December society meeting": "दिसंबर की सोसाइटी मीटिंग",
+   "Farida Shaikh asked to take two more quotes before paying the ₹18,000 repair cost.": "फरीदा शेख ने 18,000 रुपये की मरम्मत लागत का भुगतान करने से पहले दो और कोट्स लेने के लिए कहा",
+   "Farida Shaikh said it is getting late and suggested talking next month.": "फरीदा शेख ने कहा कि देर हो रही है और अगले महीने बात करने का सुझाव दिया",
+   "From the register": "रजिस्टर से",
+   "Get the water pump serviced": "पानी के पंप की सर्विस कराना",
+   "Get two more quotes for the lift repair": "लिफ्ट की मरम्मत के लिए दो और कोट्स लेना",
+   "Increase maintenance from ₹2500 to ₹3000 from January": "जनवरी से रखरखाव को 2500 रुपये से बढ़ाकर 3000 रुपये करना",
+   "Lift repair up to ₹18,000 with two more quotes": "लिफ्ट की मरम्मत 18,000 रुपये तक के लिए दो और कोट्स के साथ",
+   "Share accounts in the WhatsApp group": "व्हाट्सऐप ग्रुप में हिसाब शेयर करना",
+   "Suresh Gowda and Farida Shaikh opposed the increase, so the matter was deferred.": "सुरेश गौड़ा और फरीदा शेख ने वृद्धि का विरोध किया, इसलिए मामला स्थगित कर दिया गया",
+   "Visitor parking": "विज़िटर पार्किंग"
+  },
+  "kn-IN": {
+   "Call an electrician for the stair lights": "ಮೆಟ್ಟಿಲು ದೀಪಗಳಿಗೆ ಎಲೆಕ್ಟ್ರಿಷಿಯನ್ ಕರೆಯುವುದು",
+   "December society meeting": "ಡಿಸೆಂಬರ್ ಸೊಸೈಟಿ ಮೀಟಿಂಗ್",
+   "Farida Shaikh asked to take two more quotes before paying the ₹18,000 repair cost.": "₹18,000 ರಿಪೇರಿ ವೆಚ್ಚವನ್ನು ಪಾವತಿಸುವ ಮೊದಲು ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್ ತಗೊಳ್ಳಲು ಫರೀದಾ ಶೇಖ್ ಕೇಳಿದರು",
+   "Farida Shaikh said it is getting late and suggested talking next month.": "ಫರೀದಾ ಶೇಖ್ ತಡವಾಗುತ್ತಿದೆ ಎಂದು ಹೇಳಿ ಮುಂದಿನ ತಿಂಗಳು ಮಾತನಾಡಲು ಸೂಚಿಸಿದರು",
+   "From the register": "ನೋಂದಣಿಯಿಂದ",
+   "Get the water pump serviced": "ನೀರಿನ ಪಂಪ್ ಸೇವೆ ಮಾಡಿಸುವುದು",
+   "Get two more quotes for the lift repair": "ಲಿಫ್ಟ್ ರಿಪೇರಿಗಾಗಿ ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್ ತಗೊಳ್ಳುವುದು",
+   "Increase maintenance from ₹2500 to ₹3000 from January": "ಜನವರಿಯಿಂದ ನಿರ್ವಹಣೆಯನ್ನು ₹2500 ರಿಂದ ₹3000 ಕ್ಕೆ ಹೆಚ್ಚಿಸುವುದು",
+   "Lift repair up to ₹18,000 with two more quotes": "ಲಿಫ್ಟ್ ರಿಪೇರಿ ₹18,000 ವರೆಗೆ ಎರಡು ಹೆಚ್ಚು ಕೋಟ್ಸ್",
+   "Share accounts in the WhatsApp group": "ವಾಟ್ಸಾಪ್ ಗ್ರೂಪ್‌ನಲ್ಲಿ ಅಕೌಂಟ್ಸ್ ಹಂಚಿಕೊಳ್ಳುವುದು",
+   "Suresh Gowda and Farida Shaikh opposed the increase, so the matter was deferred.": "ಸುರೇಶ್ ಗೌಡ ಮತ್ತು ಫರೀದಾ ಶೇಖ್ ಹೆಚ್ಚಳವನ್ನು ವಿರೋಧಿಸಿದರು, ಆದ್ದರಿಂದ ವಿಷಯವನ್ನು ಮುಂದೂಡಲಾಯಿತು",
+   "Visitor parking": "ವಿಸಿಟರ್ ಪಾರ್ಕಿಂಗ್"
+  },
+  "ta-IN": {
+   "Call an electrician for the stair lights": "படிக்கட்டு விளக்குகளுக்கு ஒரு எலக்ட்ரீஷியனை அழைக்க வேண்டும்",
+   "December society meeting": "டிசம்பர் சமுதாயக் கூட்டம்",
+   "Farida Shaikh asked to take two more quotes before paying the ₹18,000 repair cost.": "₹18,000 பழுதுபார்ப்பு செலவை செலுத்துவதற்கு முன் இரண்டு கூடுதல் கோட்டுகளைப் பெறும்படி ஃபரிதா ஷேக் கேட்டுக்கொண்டார்",
+   "Farida Shaikh said it is getting late and suggested talking next month.": "ஃபரிதா ஷேக் நேரம் ஆகிறது என்று கூறி அடுத்த மாதம் பேசும்படி பரிந்துரைத்தார்",
+   "From the register": "பதிவேட்டிலிருந்து",
+   "Get the water pump serviced": "நீர் பம்ப்பை சர்வீஸ் செய்ய வேண்டும்",
+   "Get two more quotes for the lift repair": "லிப்ட் பழுதுபார்ப்பதற்கு இரண்டு கூடுதல் கோட்டுகளைப் பெற வேண்டும்",
+   "Increase maintenance from ₹2500 to ₹3000 from January": "ஜனவரி முதல் பராமரிப்பு கட்டணத்தை ₹2500 இலிருந்து ₹3000 ஆக அதிகரிக்க வேண்டும்",
+   "Lift repair up to ₹18,000 with two more quotes": "லிப்ட் பழுதுபார்ப்பதற்கு ₹18,000 வரை இரண்டு கூடுதல் கோட்டுகளுடன்",
+   "Share accounts in the WhatsApp group": "வாட்ஸ்அப் குழுவில் கணக்குகளைப் பகிர வேண்டும்",
+   "Suresh Gowda and Farida Shaikh opposed the increase, so the matter was deferred.": "சுரேஷ் கௌடா மற்றும் ஃபரிதா ஷேக் இந்த அதிகரிப்பை எதிர்த்தனர், எனவே இந்த விஷயம் ஒத்திவைக்கப்பட்டது",
+   "Visitor parking": "வருகையாளர் வாகன நிறுத்தம்"
+  }
+ }
+}

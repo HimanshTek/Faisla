@@ -1,0 +1,302 @@
+{
+ "lines": {
+  "ask": [
+   [
+    3,
+    "en",
+    0.0,
+    3.34,
+    "Sorry, I did not follow that. What are we agreeing to?"
+   ],
+   [
+    0,
+    "hi",
+    3.94,
+    9.46,
+    "Raman जी, lift repair. 18,000 रुपये तक। पहले दो और quotes लेंगे।"
+   ]
+  ],
+  "wait": [
+   [
+    3,
+    "en",
+    10.06,
+    14.99,
+    "I cannot agree yet. How many days will the lift be closed? I cannot use the stairs."
+   ],
+   [
+    0,
+    "hi",
+    15.59,
+    20.69,
+    "सही बात है। तो lift पर आज फ़ैसला नहीं। पहले company से पूछेंगे कि कितने दिन लगेंगे।"
+   ]
+  ],
+  "quiet": [
+   [
+    0,
+    "hi",
+    21.29,
+    23.59,
+    "Raman जी? अच्छा, चलिए।"
+   ]
+  ]
+ },
+ "ways": {
+  "yes-accounts": {
+   "points": [
+    {
+     "title": "Repair the lift for up to ₹18,000",
+     "detail": "Meena Kulkarni proposed the repair and Farida Shaikh agreed after asking for two more quotes.",
+     "status": "agreed",
+     "sure": 0.934,
+     "check_note": ""
+    },
+    {
+     "title": "Increase maintenance from ₹2,500 to ₹3,000 from January",
+     "detail": "Meena Kulkarni proposed the increase, but Suresh Gowda and Farida Shaikh opposed it, so it was put off.",
+     "status": "disputed",
+     "sure": 0.956,
+     "check_note": ""
+    },
+    {
+     "title": "Visitor parking discussion",
+     "detail": "Raman Iyer asked about visitor parking and Farida Shaikh suggested discussing it next month.",
+     "status": "open",
+     "sure": 0.856,
+     "check_note": ""
+    }
+   ],
+   "promises": [
+    {
+     "who": "Farida Shaikh",
+     "task": "Get two more quotes for the lift repair",
+     "due": "by Friday",
+     "due_date": "2026-12-25",
+     "accepted": 0.973
+    },
+    {
+     "who": "Meena Kulkarni",
+     "task": "Put the accounts in the WhatsApp group",
+     "due": "by 5 January",
+     "due_date": "2027-01-05",
+     "accepted": 0.978
+    }
+   ],
+   "letter": {
+    "text": "வணக்கம் ரமன் ஐயர். 20 டிசம்பர் மீட்டிங்கில் லிஃப்ட் ரிப்பேர் செய்ய 18,000 ரூபாய் வரை முடிவு செய்தார்கள். மீனா குல்கர்னி இதை முன்மொழிந்தார். ஃபரீதா ஷேக் இரண்டு கோட்டேஷன் கேட்ட பிறகு சம்மதித்தார். பராமரிப்பு கட்டணம் 2,500 ரூபாயிலிருந்து 3,000 ரூபாயாக ஜனவரி முதல் அதிகரிக்க வேண்டும் என்று மீனா குல்கர்னி சொன்னார். ஆனால் சுரேஷ் கௌடா மற்றும் ஃபரீதா ஷேக் அதை எதிர்த்ததால் அது தள்ளி வைக்கப்பட்டது. விசிட்டர் பார்க்கிங் பற்றி ரமன் ஐயர் கேட்டார். ஃபரீதா ஷேக் அடுத்த மாதம் இதைப் பற்றி பேசலாம் என்று சொன்னார். இது இப்போது மீட்டிங்கில் விட்டு வைக்கப்பட்டுள்ளது.",
+    "english": "Hello Raman Iyer. At the December society meeting on 20 December, the group decided to repair the lift for up to ₹18,000. Meena Kulkarni proposed the repair and Farida Shaikh agreed after asking for two more quotes. Meena Kulkarni proposed to increase maintenance from ₹2,500 to ₹3,000 from January, but Suresh Gowda and Farida Shaikh opposed it, so it was put off. Raman Iyer asked about visitor parking and Farida Shaikh suggested discussing it next month. This was left for later in the meeting.",
+    "audio": true
+   }
+  },
+  "yes-nothing": {
+   "points": [
+    {
+     "title": "Lift repair up to ₹18,000",
+     "detail": "The group agreed to repair the lift for up to ₹18,000 after Farida Shaikh asked for two more quotes.",
+     "status": "agreed",
+     "sure": 0.947,
+     "check_note": ""
+    },
+    {
+     "title": "Maintenance increase to ₹3000 from January",
+     "detail": "The group argued over raising maintenance from ₹2500 to ₹3000 starting in January, with no decision made.",
+     "status": "disputed",
+     "sure": 0.96,
+     "check_note": ""
+    },
+    {
+     "title": "Visitor parking",
+     "detail": "The group put off discussing visitor parking to the next meeting because it was getting late.",
+     "status": "open",
+     "sure": 0.949,
+     "check_note": ""
+    }
+   ],
+   "promises": [
+    {
+     "who": "Farida Shaikh",
+     "task": "Get two more quotes for the lift repair",
+     "due": "by Friday",
+     "due_date": "2026-12-25",
+     "accepted": 0.975
+    }
+   ],
+   "letter": {
+    "text": "வணக்கம் ரமன் ஐயர். 20 டிசம்பர் நடந்த சொசைட்டி மீட்டிங்கில் லிஃப்ட் ரிப்பேருக்கு 18000 ரூபாய் வரை செலவு செய்யலாம் என்று முடிவு செய்தார்கள். ஃபரிதா ஷேக் இரண்டு கோட்ஸ் கேட்ட பிறகு இது முடிவு ஆனது. பராமரிப்பு கட்டணத்தை ஜனவரி முதல் 2500-லிருந்து 3000 ரூபாயாக உயர்த்துவது பற்றி மக்கள் இடையே கருத்து வேறுபாடு இருந்ததால் முடிவு செய்யப்படவில்லை. விசிட்டர் பார்க்கிங் பற்றி அடுத்த மீட்டிங்கில் பேச விட்டுவிட்டார்கள்.",
+    "english": "Hello Raman Iyer. At the December society meeting on 20 December, the group decided to repair the lift for up to ₹18,000 after Farida Shaikh asked for two more quotes. The group argued over raising maintenance from ₹2500 to ₹3000 starting in January, with no decision made. The group put off discussing visitor parking to the next meeting because it was getting late.",
+    "audio": true
+   }
+  },
+  "wait-nothing": {
+   "points": [
+    {
+     "title": "Lift repair up to ₹18,000",
+     "detail": "Raman Iyer said he cannot agree until he knows how many days the lift will be closed because he uses a wheelchair and cannot use stairs.",
+     "status": "disputed",
+     "sure": 0.918,
+     "check_note": ""
+    },
+    {
+     "title": "Maintenance increase from ₹2,500 to ₹3,000",
+     "detail": "Suresh Gowda and Farida Shaikh objected to the ₹500 increase, so no decision was made and it was put off to the next meeting with accounts.",
+     "status": "disputed",
+     "sure": 0.941,
+     "check_note": ""
+    },
+    {
+     "title": "Visitor parking",
+     "detail": "Farida Shaikh said it was getting late and to talk about parking next month.",
+     "status": "open",
+     "sure": 0.953,
+     "check_note": ""
+    }
+   ],
+   "promises": [
+    {
+     "who": "Farida Shaikh",
+     "task": "Get 2 quotes for the lift repair by Friday",
+     "due": "Friday",
+     "due_date": "2026-12-25",
+     "accepted": 0.979
+    }
+   ],
+   "letter": {
+    "text": "வணக்கம் ரமன் ஐயர். 20 டிசம்பர் அன்று சொசைட்டி மீட்டிங் நடந்தது. இப்போது லிப்ட் ரிப்பேர் 18000 ரூபாய் வரை செய்ய முடிவு செய்யவில்லை. மெயின்டனன்ஸ் 2500 ரூபாயிலிருந்து 3000 ரூபாயாக அதிகரிக்கவும் முடிவு செய்யவில்லை. அக்கவுண்ட்ஸ் உடன் அடுத்த மீட்டிங்கில் பார்க்க வேண்டும். விசிட்டர் பார்க்கிங் பற்றி அடுத்த மாதம் பேச வேண்டும்.",
+    "english": "Hello Raman Iyer. The society meeting happened on 20 December. It was not decided to repair the lift up to 18000 rupees. It was not decided to increase maintenance from 2500 rupees to 3000 rupees. It should be seen in the next meeting with accounts. Visitor parking should be talked about next month.",
+    "audio": true
+   }
+  },
+  "quiet-accounts": {
+   "points": [
+    {
+     "title": "Repair the lift for up to ₹18,000",
+     "detail": "Meena Kulkarni proposed the repair, Farida Shaikh asked for two more quotes, and the group agreed to proceed up to ₹18,000.",
+     "status": "agreed",
+     "sure": 0.959,
+     "check_note": ""
+    },
+    {
+     "title": "Increase maintenance from ₹2500 to ₹3000 from January",
+     "detail": "Meena Kulkarni wanted to increase it, but Suresh Gowda and Farida Shaikh disagreed, so it was put off.",
+     "status": "disputed",
+     "sure": 0.947,
+     "check_note": ""
+    },
+    {
+     "title": "Parking for visitors",
+     "detail": "Raman Iyer asked about parking for visitors, and Farida Shaikh said to talk about it next month.",
+     "status": "open",
+     "sure": 0.897,
+     "check_note": ""
+    }
+   ],
+   "promises": [
+    {
+     "who": "Farida Shaikh",
+     "task": "Get two quotes for the lift repair",
+     "due": "by Friday",
+     "due_date": "2026-12-25",
+     "accepted": 0.979
+    },
+    {
+     "who": "Meena Kulkarni",
+     "task": "Share the accounts in the WhatsApp group",
+     "due": "by 5 January",
+     "due_date": "2027-01-05",
+     "accepted": 0.978
+    }
+   ],
+   "letter": {
+    "text": "வணக்கம் ராமன் ஐயர். 20 டிசம்பர் மீட்டிங் நடந்தது. லிஃப்ட் ரிப்பேர் செய்ய 18000 ரூபாய் வரை முடிவு செய்தார்கள். மீனா குல்கர்னி இதை சொன்னார். ஃபரிதா ஷேக் 2 கோட்ஸ் கேட்டார். குரூப் 18000 ரூபாய் வரை ஓகே சொன்னார்கள். மெயின்டனன்ஸ் 2500 ரூபாயில் இருந்து 3000 ரூபாய்க்கு அதிகரிக்க வேண்டாம் என்று முடிவு செய்யவில்லை. மீனா குல்கர்னி இதை விரும்பினார். சுரேஷ் கௌடா மற்றும் ஃபரிதா ஷேக் சம்மதிக்கவில்லை. அதனால் அது தள்ளி வைக்கப்பட்டது. விசிட்டர்களுக்கான பார்க்கிங் பற்றி இப்போது முடிவு செய்யவில்லை. நீங்கள் இதைப் பற்றி கேட்டீர்கள். ஃபரிதா ஷேக் அடுத்த மாதம் பேசலாம் என்றார். இது மட்டும் விட்டுவிடவும்.",
+    "english": "Hello Raman Iyer. The December society meeting happened on 20 December. The group decided to repair the lift for up to 18000 rupees. Meena Kulkarni proposed the repair, Farida Shaikh asked for two more quotes, and the group agreed to proceed up to 18000 rupees. It was not decided to increase maintenance from 2500 rupees to 3000 rupees from January, because Meena Kulkarni wanted to increase it, but Suresh Gowda and Farida Shaikh disagreed, so it was put off. Parking for visitors was left for later. You asked about parking for visitors, and Farida Shaikh said to talk about it next month.",
+    "audio": true
+   }
+  },
+  "quiet-nothing": {
+   "points": [
+    {
+     "title": "Repair the lift up to ₹18,000",
+     "detail": "Farida Shaikh asked for two more quotes before paying, and the group agreed to proceed with the repair up to ₹18,000.",
+     "status": "agreed",
+     "sure": 0.969,
+     "check_note": ""
+    },
+    {
+     "title": "Raise maintenance to ₹3000 from January",
+     "detail": "Meena wanted the maintenance raised from ₹2500 to ₹3000, but Suresh and Farida disagreed, so it was left undecided until accounts are shown next time.",
+     "status": "disputed",
+     "sure": 0.939,
+     "check_note": ""
+    },
+    {
+     "title": "Visitor parking",
+     "detail": "Raman Iyer raised the issue, and the group decided to discuss it in the next meeting.",
+     "status": "open",
+     "sure": 0.945,
+     "check_note": ""
+    }
+   ],
+   "promises": [
+    {
+     "who": "Farida Shaikh",
+     "task": "Get two quotes for the lift repair",
+     "due": "by Friday",
+     "due_date": "2026-12-25",
+     "accepted": 0.974
+    }
+   ],
+   "letter": {
+    "text": "வணக்கம் ரமன் ஐயர். டிசம்பர் 20 அன்று நடந்த சொசைட்டி மீட்டிங்கில் லிஃப்ட் ரிப்பேருக்கு 18000 ரூபாய் வரை முடிவு செய்தார்கள். ஃபரிதா ஷேக் இன்னும் இரண்டு கோட்ஸ் கேட்கச் சொன்னார், அதனால் 18000 ரூபாய் வரை ரிப்பேர் செய்ய ஒப்புக்கொண்டார்கள். மெயின்டனன்ஸ் 3000 ரூபாயாக உயர்த்த ஜனவரி முதல் முடிவு செய்யவில்லை. மீனா 2500 ரூபாயிலிருந்து 3000 ரூபையாக உயர்த்த விரும்பினார், ஆனால் சுரேஷ் மற்றும் ஃபரிதா சம்மதிக்கவில்லை, அதனால் அடுத்த முறை அக்கவுண்ட்ஸ் காட்டப்படும் வரை அது முடிவாகவில்லை. விசிட்டர் பார்க்கிங் பற்றி அடுத்த மீட்டிங்கில் பேச முடிவு செய்தார்கள்.",
+    "english": "Hello Raman Iyer. At the December 20 society meeting, they decided to repair the lift up to 18000 rupees. Farida Shaikh asked for two more quotes before paying, and the group agreed to proceed with the repair up to 18000 rupees. The group did not decide to raise maintenance to 3000 rupees from January, because people disagreed about it. Meena wanted the maintenance raised from 2500 rupees to 3000 rupees, but Suresh and Farida disagreed, so it was left undecided until accounts are shown next time. Visitor parking was left for later, and the group decided to discuss it in the next meeting.",
+    "audio": true
+   }
+  },
+  "wait-accounts": {
+   "points": [
+    {
+     "title": "Repair the lift for up to ₹18,000",
+     "detail": "Farida Shaikh asked for two more quotes before paying, and Raman Iyer could not agree until he knew how many days the lift would be closed because he uses a verb chair and cannot use stairs.",
+     "status": "disputed",
+     "sure": 0.926,
+     "check_note": ""
+    },
+    {
+     "title": "Increase maintenance from ₹2,500 to ₹3,000 from January",
+     "detail": "Suresh Gowda said ₹500 extra was too much, and Farida Shaikh said rent was already high, so no decision was made.",
+     "status": "disputed",
+     "sure": 0.958,
+     "check_note": ""
+    },
+    {
+     "title": "Visitor parking",
+     "detail": "Farida Shaikh said to talk about it next month because it was getting late.",
+     "status": "open",
+     "sure": 0.931,
+     "check_note": ""
+    }
+   ],
+   "promises": [
+    {
+     "who": "Farida Shaikh",
+     "task": "Get two more quotes for the lift repair",
+     "due": "by Friday",
+     "due_date": "2026-12-25",
+     "accepted": 0.976
+    },
+    {
+     "who": "Meena Kulkarni",
+     "task": "Share the accounts in the WhatsApp group",
+     "due": "by 5 January",
+     "due_date": "2027-01-05",
+     "accepted": 0.978
+    }
+   ],
+   "letter": {
+    "text": "வணக்கம் ராமன் ஐயர். இது முடிவு செய்யப்படவில்லை, ஏனென்றால் மக்கள் உடன்படவில்லை: லிஃப்ட் ரிப்பேர் பண்றதுக்கு 18,000 ரூபாய் வரைக்கும்; ஜனவரில இருந்து பராமரிப்பு கட்டணத்தை 2,500 ரூபாயில இருந்து 3,000 ரூபாயா அதிகரிப்பது. இது பிறகு பார்க்க விடப்பட்டது: வருகையாளர் வாகன நிறுத்தம்.",
+    "english": "Hello Raman Iyer. This was not decided, because people disagreed: Repair the lift for up to ₹18,000; Increase maintenance from ₹2,500 to ₹3,000 from January. This was left for later: Visitor parking.",
+    "audio": true
+   }
+  }
+ }
+}
