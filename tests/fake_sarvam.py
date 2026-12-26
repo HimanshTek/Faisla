@@ -198,6 +198,9 @@ async def prism(r: Request):
         about = q["instructions"] + "\n" + b["state"]
         if name in state["say"]:
             out[name] = state["say"][name]
+        elif name == "objection":  # the last line in which someone says "I don't agree"
+            line = next((k for k, t in reversed(q["criteria"].items()) if k != "none" and "don't agree" in t), "none")
+            out[name] = {"type": "choice", "choice": line, "confidence": 0.8, "probabilities": {k: 0.9 if k == line else 0.0 for k in q["criteria"]}}
         elif q["type"] == "noul":
             no = name in ("more", "about", "twice", "yet") or name == "to" and q["instructions"].startswith("Does the note greet") or q["instructions"].startswith("Does any sentence") or name.isdigit() and name not in b["state"].replace(",", "")
             out[name] = {"type": "noul", "noul": 0.02 if no else 0.93}

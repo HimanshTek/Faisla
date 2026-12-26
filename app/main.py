@@ -800,6 +800,9 @@ def edit_point(token: str, pid: int, b: PointEdit):
         new |= {"title": title, "detail": ""}
     if b.status in ("agreed", "disputed", "open") and b.status != p["status"]:
         new["status"] = b.status
+        if b.status == "disputed" and p["source"] == "audio" and p["first"]:
+            heard = pipeline.with_objection(p | new, json.loads(p["lines"]), pipeline.speaker(meeting_of(g, p["meeting_id"])))
+            new |= dict(zip(("first", "last"), heard))
     store.update("points", pid, check_note="", sure=1, **new)
     if new:
         changes.edited(g["id"], "point", p)
@@ -908,7 +911,7 @@ def _clip(group_id: int, kind: str, iid: int) -> FileResponse:
     lines = json.loads(p["lines"])
     out = config.DATA / f"clip-{p['meeting_id']}-{p['first']}-{p['last']}.mp3"
     if not out.exists():
-        audio.clip(_source(p["audio"]), lines[p["first"] - 1]["s"], lines[p["last"] - 1]["e"], out)
+        audio.clip(_source(p["audio"]), lines[p["first"] - 1]["s"], pipeline.ends(lines, p["first"], p["last"]), out)
     return FileResponse(out, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 

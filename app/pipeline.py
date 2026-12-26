@@ -439,13 +439,18 @@ def _spoken_date(due: str, held_on: str) -> str:
     return ""
 
 
-def _around(p: dict, lines: list[dict], who, before: int = 3, after: int = 5, seconds: int = 20) -> str:
-    """The lines about something, and what came just before and after. Real people answer in half-second turns, so five
+def _reach(p: dict, lines: list[dict], before: int = 3, after: int = 5, seconds: int = 20) -> tuple[int, int]:
+    """Where to look for something: its own lines, and what came just before and after. Real people answer in half-second turns, so five
     lines can go by before anyone gets to say "no, that is too far": look 20 seconds ahead as well."""
     a, b = max(1, p["first"] - before), min(len(lines), p["last"] + after)
     end = lines[p["last"] - 1]["e"]
     while end and b < min(len(lines), p["last"] + 20) and lines[b]["s"] < end + seconds:
         b += 1
+    return a, b
+
+
+def _around(p: dict, lines: list[dict], who, *reach) -> str:
+    a, b = _reach(p, lines, *reach)
     return _numbered(lines[a - 1:b], who, a)
 
 
@@ -459,6 +464,40 @@ def _matter(title: str) -> dict:
             "act": {"type": "noul", "instructions": f"Do these people have something to do or settle together about this: {title}?", "criteria": {
                 "true": "Yes. They chose what to do, argued over what to do, or left the choice for later",
                 "false": "No. They were only chatting about it, or it was not said"}}}
+
+
+CLIP_SECONDS = 44  # audio.clip stops at 45
+
+
+def ends(lines: list[dict], first: int, last: int) -> float:
+    """When the talk in these lines is over. People talk over each other, so the last line is not always the last to end."""
+    return max(l["e"] or 0 for l in lines[first - 1:last])
+
+
+def with_objection(p: dict, lines: list[dict], who) -> tuple[int, int]:
+    """The lines to play for a disputed matter. A reading sometimes points only at the proposal, and a "Disputed" stamp that
+    plays nobody disagreeing proves nothing. So Sarvam Prism points at the line with the clearest objection, and the clip
+    reaches it. When that is too long for one clip, what came after goes first, then what came before."""
+    first, last = p["first"], p["last"]
+    a, b = _reach(p, lines)
+    try:
+        said = sarvam.decide(f"Part of a community meeting:\n{_around(p, lines, who)}\n\nMatter people disagreed about: {p['title']}", {"objection": {
+            "type": "choice", "instructions": f"In which line does someone object most clearly to this: {p['title']}?",
+            "criteria": {f"l{i}": f"Line [{i}]: {l['t'][:140]}" for i, l in enumerate(lines[a - 1:b], a)} | {"none": "Nobody objects to it in these lines"}}})["objection"]
+    except SarvamError as e:
+        log.warning("the objection was not looked for: %s", e)
+        return first, last
+    if said["choice"] == "none":
+        return first, last
+    no = int(said["choice"][1:])
+    also = [int(k[1:]) for k, sure in said["probabilities"].items() if k != "none" and sure >= 0.15]
+    first, last = min(first, no, *also), max(last, no, *also)
+    long = lambda: ends(lines, first, last) - (lines[first - 1]["s"] or 0) > CLIP_SECONDS
+    while long() and last > no:
+        last -= 1
+    while long() and first < no:
+        first += 1
+    return first, last
 
 
 def _check_point(p: dict, lines: list[dict], who) -> bool:
@@ -482,6 +521,8 @@ def _check_point(p: dict, lines: list[dict], who) -> bool:
                           "criteria": {"true": "This exact number was said", "false": "It was not said, or a different number was said"}} for n in missing})
         missing = [n for n in missing if a[n]["noul"] < 0.7]
     p["check_note"] = "number" if missing else "once" if lone or real < 0.5 else "status" if p["sure"] < 0.7 else ""
+    if p["status"] == "disputed":
+        p["first"], p["last"] = with_objection(p, lines, who)
     return True
 
 

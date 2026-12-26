@@ -232,6 +232,35 @@ class Trust(Base):
         self.assertIn("line 20", seen)
         self.assertNotIn("line 30", seen)
 
+    def test_a_disputed_clip_holds_the_objection(self):
+        """One reading in four pointed only at the proposal, so the Disputed stamp played nobody disagreeing."""
+        full = fake._record("", "")
+        at = full["points"][1]["start_line"]
+        short = full | {"points": [p | ({"end_line": at} if p is full["points"][1] else {}) for p in full["points"]]}
+        fake.state["say"]["meeting_record"] = short
+        mid, m = self.to_review()
+        fight = m["points"][1]
+        self.assertEqual(fight["status"], "disputed")
+        self.assertIn("don't agree", " ".join(l["text"] for l in fight["quote"]))
+        # The other stamps are left as the readings had them, until the organiser says that one was disputed too.
+        lift = m["points"][0]
+        self.assertNotIn("don't agree", " ".join(l["text"] for l in lift["quote"]))
+        fake.state["say"]["objection"] = {"type": "choice", "choice": f"l{at + 2}", "confidence": 0.9, "probabilities": {f"l{at + 2}": 0.95, "none": 0.05}}
+        self.ok(self.c.patch(f"{self.g}/points/{lift['id']}", json={"status": "disputed"}))
+        lift = next(p for p in self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"] if p["id"] == lift["id"])
+        self.assertIn("don't agree", " ".join(l["text"] for l in lift["quote"]))
+
+    def test_an_objection_is_never_cut_off_the_end(self):
+        """A clip stops after 45 seconds. A long one loses what came after the objection, then what came before it."""
+        lines = [{"v": "0", "s": i * 10.0, "e": i * 10 + 9.0, "t": f"line {i + 1}"} for i in range(12)]
+        for no, clip in ((3, (1, 4)), (8, (5, 8)), (12, (9, 12))):
+            fake.state["say"]["objection"] = {"type": "choice", "choice": f"l{no}", "confidence": 0.9, "probabilities": {f"l{no}": 0.9, "none": 0.1}}
+            self.assertEqual(pipeline.with_objection({"title": "Paint the hall", "first": 1, "last": 10}, lines, lambda l: "A"), clip)
+        fake.state["say"]["objection"] = {"type": "choice", "choice": "none", "confidence": 0.9, "probabilities": {"none": 1.0}}
+        self.assertEqual(pipeline.with_objection({"title": "Paint the hall", "first": 2, "last": 3}, lines, lambda l: "A"), (2, 3))
+        lines[1]["e"] = 45.0  # someone talking over the next speaker, and finishing later
+        self.assertEqual(pipeline.ends(lines, 1, 3), 45.0)
+
     def test_numbers_match_across_scripts(self):
         self.assertEqual(pipeline.numbers("₹18,000 और २,५०० by 5 January"), {"18000", "2500", "5"})
         self.assertEqual(pipeline.numbers("௧௮,௦௦௦ ೩೦೦೦ 12.50 7.00"), {"18000", "3000", "12.50", "7"})

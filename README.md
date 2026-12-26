@@ -96,6 +96,7 @@ Spoken letters: Hindi, English, Bengali, Gujarati, Kannada, Malayalam, Marathi, 
 
 - **The model never writes a quote or a time.** It can only point to line numbers in the transcript. Quotes and clips are cut from those real lines, and numbers it was not shown are thrown away.
 - **The model that finds a decision does not judge it.** Prism separately reads the lines around it and gives a probability. Below 70%, the organiser is asked to listen.
+- **A "Disputed" stamp must play the dispute.** Prism points at the line where someone objects most clearly, and the clip is stretched to include it.
 - **Talk is not a decision.** Prism also asks what each thing was: a matter the group had to settle, or a story, an opinion, a joke. Only the first kind goes on the record.
 - **Names are not fed to the listener.** Saaras can take a list of words to expect. Given the members' names, it wrote them into real recordings where nobody had said them, so Faisla does not send them.
 - **Two different models read every meeting,** twice each. What both found goes on the record. What only one found has to pass a stricter check, and a decision found that way is marked for the organiser.
@@ -192,7 +193,7 @@ Faisla waits a few seconds rather than going over the calls a minute that Sarvam
 python -X utf8 -W ignore -m unittest
 ```
 
-These 61 tests run the whole journey against a stand-in for Sarvam (`tests/fake_sarvam.py`), so they need no key. They check the app, not how accurate the models are. `python -X utf8 -m tests.demo` opens the app on top of the same stand-in, for working on screens.
+These 63 tests run the whole journey against a stand-in for Sarvam (`tests/fake_sarvam.py`), so they need no key. They check the app, not how accurate the models are. `python -X utf8 -m tests.demo` opens the app on top of the same stand-in, for working on screens.
 
 ## Credits
 
