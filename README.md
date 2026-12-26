@@ -4,6 +4,12 @@
 
 Faisla (फ़ैसला, "decision") is for housing societies, self-help groups, parents' meetings and unions: groups where people speak different languages, talk over each other, and remember different things afterwards. It records the meeting, stamps each decision with proof you can play, and tells each person in their own language.
 
+**Try it now: [faisla.onrender.com](https://faisla.onrender.com)**, no login needed. It runs on a free server that sleeps when nobody is using it, so the first page can take about a minute. Groups made there disappear when it sleeps.
+
+![Three decisions from the example meeting, stamped Agreed, Disputed and Left open, each with a button that plays the moment it was said](docs/stamps.jpg)
+
+*From the example society. The people are invented and their voices are AI. The stamps, words and clips are what Faisla really produced.*
+
 ## Why it's needed now
 
 - **People are fighting over the record.** In July 2026 the Bombay High Court [upheld the disqualification](https://www.livelaw.in/high-court/bombay-high-court/bombay-high-court-disqualification-cooperative-housing-society-managing-committee-members-539914) of a housing society's committee members, who had held back the minutes of 13 meetings. In September 2025 a panchayat head in Himachal Pradesh [was suspended](https://www.tribuneindia.com/news/himachal/panchayat-pradhan-suspended-for-forging-gram-sabha-records) after an inquiry found forged signatures in the gram sabha register.
@@ -27,6 +33,8 @@ Put a phone in the middle of the room and record. Then:
 9. **Ask the record.** "What did we decide about parking?", spoken or typed in any language. The answer is the decision itself, with its stamp and its clip, never a sentence made up by a model.
 10. **Tell everyone something.** One person speaks for up to 30 seconds. Each member hears it in their own language, in that person's own voice where that is possible.
 11. **Talk it over.** Press a button under your letter and ask about the meeting out loud. A Sarvam Voice Agent answers from the record. This needs one set-up step, in [VOICE_AGENT.md](VOICE_AGENT.md), and stays hidden until then.
+
+![The four members' letters side by side, in Hindi, Kannada, English and Tamil](docs/letters.jpg)
 
 Anything you can hear, you can pause, skip through ten seconds at a time, slow down or play at up to twice the speed. In a whole meeting you can jump from one decision to the next.
 
@@ -153,7 +161,7 @@ On a real staff meeting from the same set, in Marathi, all 11 matters it recorde
 - Some letters fall back to the plain version, which matches the record but is stiff: two or three in ten on the scripted meeting, four of six on the real recordings.
 - A message for everyone takes one to two minutes to reach every language. The speaker's own voice works in 12 languages. Urdu, Nepali, Konkani and Maithili members read it, and can play the original.
 - People talking at the same time is hard for any speech model. Expect mistakes there, which is why the organiser checks first.
-- Recordings can be up to 30 minutes (`MAX_MINUTES`).
+- Recordings can be up to 30 minutes, or 15 on the public site (`MAX_MINUTES`).
 - Meetings run in one process with one SQLite file. That suits a community tool, not thousands of meetings at once.
 
 ## Changing the words on the pages
@@ -172,7 +180,7 @@ The look, and the reasons for it, are in [DESIGN.md](DESIGN.md).
 
 ## Deploy
 
-`Dockerfile` runs anywhere that takes a container. `render.yaml` sets it up on Render. On a free plan the disk is wiped on restart, so read the note in that file.
+`Dockerfile` runs anywhere that takes a container, and allows 15 minutes a meeting and 25 meetings a day unless you set something else. `render.yaml` sets it up on Render. The public site runs there on the free plan, which sleeps after 15 minutes without visitors and wipes its disk each time, so read the note in that file.
 
 `MEETINGS_PER_DAY`, `VOICE_REPLIES_PER_DAY`, `MESSAGES_PER_DAY` and `TALKS_PER_DAY` cap how much of your Sarvam credit a public link can spend. Messages cost the most: dubbing is ₹40 a minute for each language, so a 30-second message to a group with four languages costs about ₹60.
 
