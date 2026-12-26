@@ -703,6 +703,8 @@ class Changes(Base):
 class Story(Base):
     def test_the_story_says_what_the_example_says(self):
         """The page at /story is timed to the example's recording, so its words, people and dates must match it."""
+        for path in ("/", "/new", "/login", "/story", "/api/health"):  # link checkers ask with HEAD
+            self.assertEqual(self.c.head(path).status_code, 200, path)
         r = self.c.get("/story")
         self.assertEqual((r.status_code, r.headers["X-Robots-Tag"]), (200, "all"))
         page = (config.ROOT / "static" / "story.js").read_text(encoding="utf-8")

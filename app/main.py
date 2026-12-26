@@ -201,7 +201,7 @@ def get_config():
             "langs": [{"code": c, "name": n, "own": o, "speaks": bool(v)} for c, (n, o, v) in config.LANGS.items()]}
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 def health():
     return {"ok": True}
 
@@ -1180,10 +1180,10 @@ mimetypes.add_type("text/javascript", ".js")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
-@app.get("/")
-@app.get("/new")
-@app.get("/login")
-@app.get("/story")
+@app.api_route("/", methods=["GET", "HEAD"])
+@app.api_route("/new", methods=["GET", "HEAD"])
+@app.api_route("/login", methods=["GET", "HEAD"])
+@app.api_route("/story", methods=["GET", "HEAD"])
 @app.get("/g/{token}")
 @app.get("/g/{token}/{rest:path}")
 @app.get("/m/{token}")
