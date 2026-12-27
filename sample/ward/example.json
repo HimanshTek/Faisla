@@ -1,0 +1,255 @@
+{
+ "audio": true,
+ "seconds": 96.975813,
+ "lines": [
+  {
+   "v": "0",
+   "s": 0.01,
+   "e": 6.35,
+   "t": "ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ, ನಾನು Savitri. ಇವತ್ತು 2 ವಿಷಯ ಇದೆ: drain cleaning ಮತ್ತು street light."
+  },
+  {
+   "v": "1",
+   "s": 6.95,
+   "e": 12.25,
+   "t": "Ravi here. The drain near the lake is blocked again. Dirty water is coming on the road."
+  },
+  {
+   "v": "0",
+   "s": 12.85,
+   "e": 18.57,
+   "t": "ಪ್ರತಿ ಮನೆಯಿಂದ ತಿಂಗಳಿಗೆ ₹100 ತಗೊಂಡು private ಅವರಿಂದ clean ಮಾಡಿಸೋಣ ಅಂತ ನನ್ನ ಅಭಿಪ್ರಾಯ."
+  },
+  {
+   "v": "1",
+   "s": 19.15,
+   "e": 29.19,
+   "t": "hundred rupees is fine for me. The private company did good work in the next ward. They came every week and there was no smell even in the rains. We can start from January itself."
+  },
+  {
+   "v": "",
+   "s": 19.91,
+   "e": 25.67,
+   "t": "",
+   "side": 1
+  },
+  {
+   "v": "",
+   "s": 26.81,
+   "e": 27.19,
+   "t": "ನಡಕ್ಕಲ್ಲ.",
+   "side": 1
+  },
+  {
+   "v": "0",
+   "s": 27.19,
+   "e": 27.41,
+   "t": "ವೀಕೆಂಡ್."
+  },
+  {
+   "v": "0",
+   "s": 29.255,
+   "e": 33.02,
+   "t": "ನೀಯೇ solve. ಹಾಗಾದ್ರೆ January-ಯಿಂದ start ಮಾಡೋಣ. ಎಲ್ಲರೂ okay-ನಾ?"
+  },
+  {
+   "v": "3",
+   "s": 33.59,
+   "e": 38.83,
+   "t": "हाँ Madam, okay. नानू पैसा कोड़तिनी, लेकिन महीने के end में, salary के बाद।"
+  },
+  {
+   "v": "2",
+   "s": 39.43,
+   "e": 48.63,
+   "t": "Madam, one minute. ₹100. Last time also we gave, but வேலை நடக்கல. Work not happen. First you do cleaning, அப்புறம் money. Now I am not okay."
+  },
+  {
+   "v": "0",
+   "s": 49.25,
+   "e": 56.29,
+   "t": "ಸರಿ Murugan, ಅರ್ಥ ಆಯ್ತು. ಈ ₹100 ಇವತ್ತು final ಮಾಡಲ್ಲ. ಮುಂದಿನ meeting-ನಲ್ಲಿ ಹಳೆ ಲೆಕ್ಕ ತೋರಿಸ್ತೀನಿ."
+  },
+  {
+   "v": "3",
+   "s": 56.91,
+   "e": 62.73,
+   "t": "Madam, street light बग्गे, वो bus stop के पास light नहीं है। रात को ladies को डर लगता है।"
+  },
+  {
+   "v": "1",
+   "s": 63.33,
+   "e": 74.69,
+   "t": "Yes, two poles near the bus stop are dead since Diwali. We should give a written complaint to the ward office with the pole numbers and photos, otherwise they will just say come next week."
+  },
+  {
+   "v": "",
+   "s": 65.61,
+   "e": 69.69,
+   "t": "",
+   "side": 1
+  },
+  {
+   "v": "4",
+   "s": 75.15,
+   "e": 79.61,
+   "t": "ಸರಿ, 2 light-ಗೆ ward office-ಗೆ complaint ಕೊಡೋಣ, ಎಲ್ಲರಿಗೂ ಒಪ್ಪಿಗೆನಾ?"
+  },
+  {
+   "v": "2",
+   "s": 80.17,
+   "e": 84.61,
+   "t": "Yes, yes, light very important. Night time கடை மூடிட்டு போகும்போது full dark."
+  },
+  {
+   "v": "3",
+   "s": 85.19,
+   "e": 88.41,
+   "t": "ಹೌದು Madam. Okay. Okay, agreed."
+  },
+  {
+   "v": "2",
+   "s": 88.99,
+   "e": 94.09,
+   "t": "Photo I will take madam. நாளைக்கே photo எடுத்து complaint நானே கொடுத்தறேன். Tomorrow itself."
+  },
+  {
+   "v": "4",
+   "s": 94.73,
+   "e": 96.89,
+   "t": "Thank you Murugan, ಎಲ್ಲರಿಗೂ ಧನ್ಯವಾದ."
+  }
+ ],
+ "voices": {
+  "3": 3,
+  "4": 0,
+  "2": 1,
+  "1": 4,
+  "0": 0
+ },
+ "points": [
+  {
+   "title": "Drain cleaning at ₹100 per home monthly starting January",
+   "detail": "Savitri proposed collecting ₹100 from each home monthly to hire a private company for drain cleaning, and Ravi agreed to start in January.",
+   "status": "disputed",
+   "sure": 0.921,
+   "check_note": "",
+   "first": 3,
+   "last": 10
+  },
+  {
+   "title": "Complain to ward office about two dead street lights near bus stop",
+   "detail": "The group agreed to give a written complaint to the ward office with pole numbers and photos for two dead poles near the bus stop.",
+   "status": "agreed",
+   "sure": 0.97,
+   "check_note": "",
+   "first": 13,
+   "last": 17
+  }
+ ],
+ "promises": [
+  {
+   "member": 0,
+   "task": "Show the old accounts at the next meeting",
+   "due": "next meeting",
+   "due_date": "",
+   "status": "pending",
+   "accepted": 0.977,
+   "first": 11,
+   "last": 11
+  },
+  {
+   "member": 1,
+   "task": "Take photos and file complaint to ward office for the two dead street lights",
+   "due": "Tomorrow",
+   "due_date": "2026-12-14",
+   "status": "pending",
+   "accepted": 0.98,
+   "first": 18,
+   "last": 18
+  }
+ ],
+ "updates": [],
+ "briefs": [
+  {
+   "member": 0,
+   "text": "ನಮಸ್ಕಾರ ಸವಿತ್ರಿ ಹೆಗ್ಡೆ. ನಿಮ್ಮ ಕೆಲಸ: ಮುಂದಿನ ಸಭೆಯಲ್ಲಿ ಹಳೆಯ ಲೆಕ್ಕಗಳನ್ನು ತೋರಿಸುವುದು. ಇದನ್ನು ನಿರ್ಧರಿಸಲಾಗಿದೆ: ಬಸ್ ನಿಲ್ದಾಣದ ಹತ್ತಿರವಿರುವ ಎರಡು ಹಾಳಾದ ಬೀದಿ ದೀಪಗಳ ಬಗ್ಗೆ ವಾರ್ಡ್ ಕಚೇರಿಗೆ ದೂರು ನೀಡುವುದು. ಇದನ್ನು ನಿರ್ಧರಿಸಲಾಗಿಲ್ಲ, ಏಕೆಂದರೆ ಜನರು ಒಪ್ಪಲಿಲ್ಲ: ಜನವರಿಯಿಂದ ಪ್ರತಿ ಮನೆಗೆ ತಿಂಗಳಿಗೆ ₹100 ದರದಲ್ಲಿ ಚರಂಡಿ ಸ್ವಚ್ಛಗೊಳಿಸುವಿಕೆ.",
+   "english": "Hello Savitri Hegde. Your job: Show the old accounts at the next meeting. This was decided: Complain to ward office about two dead street lights near bus stop. This was not decided, because people disagreed: Drain cleaning at ₹100 per home monthly starting January.",
+   "audio": "sample/ward/brief-0.mp3"
+  },
+  {
+   "member": 1,
+   "text": "வணக்கம் முருகன் செல்வம். நீங்கள் இரண்டு பழுதடைந்த தெரு விளக்குகளுக்கு போட்டோ எடுத்து வார்டு அலுவலகத்தில் புகார் கொடுக்க 14 டிசம்பர் வரை முடிவு செய்துள்ளீர்கள். இரண்டு பஸ் ஸ்டாப் அருகே உள்ள இறந்த தெரு விளக்குகள் குறித்து வார்டு அலுவலகத்தில் எழுத்துப்பூர்வ புகார் கொடுக்க போல் எண்கள் மற்றும் போட்டோக்களுடன் ஒப்புக்கொண்டீர்கள். மக்கள் கருத்து வேறுபாடு காரணமாக ஜனவரி முதல் ஒவ்வொரு வீட்டிற்கும் மாதம் 100 ரூபாய் வீதம் கழிவு சுத்தம் செய்ய தனியார் நிறுவனத்தை நியமிப்பது முடிவு செய்யப்படவில்லை.",
+   "english": "Hello Murugan Selvam. You have agreed to take photos and file a complaint to the ward office for the two dead street lights by 14 December. The group agreed to give a written complaint to the ward office with pole numbers and photos for two dead poles near the bus stop. Not decided due to disagreement among people: collecting 100 from each home monthly starting January to hire a private company for drain cleaning.",
+   "audio": "sample/ward/brief-1.mp3"
+  },
+  {
+   "member": 2,
+   "text": "வணக்கம் செல்வி ராஜா. இது முடிவு செய்யப்பட்டது: பேருந்து நிறுத்தத்திற்கு அருகில் உள்ள இரண்டு அணைந்த தெரு விளக்குகள் குறித்து வார்டு அலுவலகத்தில் புகார் அளித்தல். இது முடிவு செய்யப்படவில்லை, ஏனென்றால் மக்கள் உடன்படவில்லை: ஜனவரி முதல் ஒவ்வொரு வீட்டிற்கும் மாதம் ₹100 வீதம் வடிகால் சுத்தம் செய்தல்.",
+   "english": "Hello Selvi Raja. This was decided: Complain to ward office about two dead street lights near bus stop. This was not decided, because people disagreed: Drain cleaning at ₹100 per home monthly starting January.",
+   "audio": "sample/ward/brief-2.mp3"
+  },
+  {
+   "member": 3,
+   "text": "नमस्ते इरफान अंसारी, 13 दिसंबर की वार्ड मीटिंग में समूह ने बस स्टॉप के पास 2 बंद स्ट्रीट लाइट के बारे में वार्ड ऑफिस में लिखित शिकायत देने का फैसला किया। इसमें पोल नंबर और फोटो शामिल होंगे। ड्रेन की सफाई के लिए प्रत्येक घर से 100 रुपये मासिक लेने का प्रस्ताव था, लेकिन लोग इस पर सहमत नहीं हुए।",
+   "english": "Hello Irfan Ansari, at the December ward meeting on 13 December, the group decided to give a written complaint to the ward office about two dead street lights near the bus stop. It will include pole numbers and photos. The proposal to collect 100 rupees monthly from each home for drain cleaning was not decided because people disagreed.",
+   "audio": "sample/ward/brief-3.mp3"
+  },
+  {
+   "member": 4,
+   "text": "Hello Ravi Shetty. This was decided: Complain to ward office about two dead street lights near bus stop. This was not decided, because people disagreed: Drain cleaning at ₹100 per home monthly starting January.",
+   "english": "Hello Ravi Shetty. This was decided: Complain to ward office about two dead street lights near bus stop. This was not decided, because people disagreed: Drain cleaning at ₹100 per home monthly starting January.",
+   "audio": "sample/ward/brief-4.mp3"
+  }
+ ],
+ "summaries": {
+  "hi-IN": "जनवरी से हर घर के लिए ₹100 प्रति माह पर नालियों की सफाई नहीं तय हुई। समूह ने बस स्टॉप के पास दो खराब स्ट्रीट लाइट के बारे में वार्ड ऑफिस में शिकायत करने का फैसला किया। मुरुगन सेल्वम 14 दिसंबर तक दो खराब स्ट्रीट लाइट के लिए फोटो लेंगे और वार्ड ऑफिस में शिकायत दर्ज करेंगे। सावित्री हेगड़े अगली बैठक में पुराने हिसाब दिखाएंगे।",
+  "en-IN": "The group decided to complain to the ward office about two dead street lights near the bus stop. Murugan Selvam agreed to take photos and file complaint to the ward office for the two dead street lights by 14 December. Savitri Hegde agreed to show the old accounts at the next meeting. The group did not decide about drain cleaning at ₹100 per home monthly starting January because people disagreed.",
+  "bn-IN": "গ্রুপ ড্রেন পরিষ্কার করা প্রতি মাসে ₹100 করে প্রতি বাড়ি থেকে শুরু জানুয়ারি থেকে নিয়ে সিদ্ধান্ত নেয়নি কারণ মানুষ এতে দ্বিমত পোষণ করেছে। গ্রুপ বাস স্টপের কাছে দুটি নষ্ট স্ট্রিট লাইট নিয়ে ওয়ার্ড অফিসে অভিযোগ করার সিদ্ধান্ত নিয়েছে। সাবিত্রী হেগড়ে পরবর্তী মিটিংয়ে পুরোনো হিসাব দেখানোর কাজ নিয়েছেন। মুরুগান সেলভাম 14 ডিসেম্বর এর মধ্যে দুটি নষ্ট স্ট্রিট লাইটটির ছবি তুলে ওয়ার্ড অফিসে অভিযোগ জমা দেওয়ার কাজ নিয়েছেন।",
+  "gu-IN": "જૂના એકાઉન્ટ્સ આગામી મીટિંગમાં સાવિત્રી હેગડે બતાવશે. મુરુગન સેલ્વમ 14 ડિસેમ્બર સુધીમાં 2 મરેલી સ્ટ્રીટ લાઈટ માટે ફોટા પાડીને વોર્ડ ઓફિસમાં ફરિયાદ નોંધાવશે. જાન્યુઆરીથી દર મહિને ₹100 પ્રતિ ઘર ગટર સાફ કરવી એ નક્કી નથી થયું કારણ કે લોકો તેમાં અસંમત હતા.",
+  "kn-IN": "ಗುಂಪಿನವರು ಬಸ್ ನಿಲ್ದಾಣದ ಹತ್ತಿರವಿರುವ ಎರಡು ಹಾಳಾದ ಬೀದಿ ದೀಪಗಳ ಬಗ್ಗೆ ವಾರ್ಡ್ ಕಚೇರಿಗೆ ದೂರು ನೀಡುವುದನ್ನು ನಿರ್ಧರಿಸಿದರು. ಮುರುಗನ್ ಸೆಲ್ವಂ ಅವರು ಎರಡು ಹಾಳಾದ ಬೀದಿ ದೀಪಗಳಿಗೆ ಫೋಟೋ ತೆಗೆದುಕೊಂಡು 14 ಡಿಸೆಂಬರ್ ಒಳಗೆ ವಾರ್ಡ್ ಕಚೇರಿಗೆ ದೂರು ದಾಖಲಿಸುವುದನ್ನು ಒಪ್ಪಿಕೊಂಡರು. ಸವಿತ್ರಿ ಹೆಗ್ಡೆ ಅವರು ಮುಂದಿನ ಸಭೆಯಲ್ಲಿ ಹಳೆಯ ಲೆಕ್ಕಗಳನ್ನು ತೋರಿಸುವುದನ್ನು ಒಪ್ಪಿಕೊಂಡರು. ಜನವರಿಯಿಂದ ಪ್ರತಿ ಮನೆಗೆ ತಿಂಗಳಿಗೆ ₹100 ದರದಲ್ಲಿ ಚರಂಡಿ ಸ್ವಚ್ಛಗೊಳಿಸುವಿಕೆಯ ಬಗ್ಗೆ ಜನರು ಭಿನ್ನಾಭಿಪ್ರಾಯ ಹೊಂದಿದ್ದರಿಂದ ಅದನ್ನು ನಿರ್ಧರಿಸಲಿಲ್ಲ.",
+  "ml-IN": "ഗ്രൂപ്പ് ബസ് സ്റ്റോപ്പിന് സമീപമുള്ള രണ്ട് നിർജ്ജീവമായ തെരുവ് വിളക്കുകളെക്കുറിച്ച് വാർഡ് ഓഫീസിൽ പരാതി നൽകാൻ തീരുമാനിച്ചു. സാവിത്രി ഹെഗ്ഡെ അടുത്ത മീറ്റിംഗിൽ പഴയ അക്കൗണ്ട്സ് കാണിക്കും. മുരുകൻ സെൽവം 14 ഡിസംബർ ആകുമ്പോഴേക്കും രണ്ട് നിർജ്ജീവമായ തെുരുവ് വിളക്കുകളുടെ ഫോട്ടോ എടുത്ത് വാർഡ് ഓഫീസിൽ പരാതി നൽകും. ജനുവരി മുതൽ ഓരോ വീടിനും ₹100 നിരക്കിൽ മാസവരി ഡ്രെയിൻ ക്ലീനിംഗ് തീരുമാനമായില്ല.",
+  "mr-IN": "समितीने बस स्टॉपजवळच्या 2 मृत रस्त्यावरील दिव्यांबद्दल वॉर्ड ऑफिसला तक्रार करणे ठरवले. मुरुगन सेल्वम 14 डिसेंबरपर्यंत 2 मृत रस्त्यावरील दिव्यांसाठी फोटो काढून वॉर्ड ऑफिसला तक्रार दाखल करतील. सावित्री हेगडे पुढील बैठकीत जुने अकाउंट्स दाखवतील. ड्रेन क्लीनिंग ₹100 प्रति घर दरमहा जानेवारीपासून यावर लोकांचे मतभेद झाल्यामुळे निर्णय झाला नाही.",
+  "od-IN": "ଗୋଷ୍ଠୀ ଡ୍ରେନ୍ ସଫା କରିବା ମାସିକ ₹100 ପ୍ରତି ଘର ହିସାବରେ ଜାନୁଆରୀରୁ ଆରମ୍ଭ ବିଷୟରେ ଅସହମତ ଥିଲେ, ତେଣୁ ଏହା ନିଷ୍ପତ୍ତି ହୋଇନଥିଲା। ଗୋଷ୍ଠୀ ବସ୍ ଷ୍ଟପ୍ ପାଖରେ ଦୁଇଟି ମୃତ ଷ୍ଟ୍ରିଟ୍ ଲାଇଟ୍ ବିଷୟରେ ୱାର୍ଡ ଅଫିସରେ ଅଭିଯୋଗ କରିବାକୁ ନିଷ୍ପତ୍ତି ନେଇଥିଲେ। ସାବିତ୍ରୀ ହେଗଡେ ପରବର୍ତ୍ତୀ ମିଟିଂରେ ପୁରୁଣା ଆକାଉଣ୍ଟସ୍ ଦେଖାଇବେ। ମୁରୁଗନ୍ ସେଲଭମ୍ ଦୁଇଟି ମୃତ ଷ୍ଟ୍ରିଟ୍ ଲାଇଟ୍ ପାଇଁ ଫଟୋ ନେଇ 14 ଡିସେମ୍ବର ସୁଦ୍ଧା ୱାର୍ଡ ଅଫିସରେ ଅଭିଯୋଗ ଦାଖଲ କରିବେ।",
+  "pa-IN": "ਸਮੂਹ ਨੇ ਬਸ ਸਟਾਪ ਦੇ ਕੋਲ ਦੋ ਖਰਾਬ ਸਟ੍ਰੀਟ ਲਾਈਟਸ ਬਾਰੇ ਵਾਰਡ ਆਫਿਸ ਵਿੱਚ ਸ਼ਿਕਾਇਤ ਕਰਨ ਦਾ ਫੈਸਲਾ ਕੀਤਾ। ਸਾਵਿਤਰੀ ਹੇਗੜੇ ਅਗਲੀ ਮੀਟਿੰਗ ਵਿੱਚ ਪੁਰਾਣੇ ਖਾਤੇ ਦਿਖਾਉਣਗੇ। ਮੁਰੂਗਨ ਸੈਲਵਮ 14 ਦਸੰਬਰ ਤੱਕ ਦੋ ਖਰਾਬ ਸਟ੍ਰੀਟ ਲਾਈਟਸ ਦੀਆਂ ਫੋਟੋਆਂ ਖਿੱਚ ਕੇ ਵਾਰਡ ਆਫਿਸ ਵਿੱਚ ਸ਼ਿਕਾਇਤ ਦਰਜ ਕਰਵਾਉਣਗੇ। ਜਨਵਰੀ ਤੋਂ ਹਰ ਘਰ ਲਈ ₹100 ਪ੍ਰਤੀ ਮਹੀਨਾ ਦੇ ਹਿਸਾਬ ਨਾਲ ਨਾਲੀ ਸਾਫ਼ ਕਰਨਾ ਲੋਕਾਂ ਵਿੱਚ ਅਸਹਿਮਤੀ ਕਾਰਨ ਫੈਸਲਾ ਨਹੀਂ ਹੋਇਆ।",
+  "ta-IN": "குழு பேருந்து நிறுத்தத்திற்கு அருகில் உள்ள 2 அணைந்த தெரு விளக்குகள் குறித்து வார்டு அலுவலகத்தில் புகார் அளிக்க முடிவு செய்தது. சாவித்ரி ஹெக்டே அடுத்த கூட்டத்தில் பழைய கணக்குகளைக் காட்டுவார். முருகன் செல்வம் 2 அணைந்த தெரு விளக்குகளுக்குப் புகைப்படங்கள் எடுத்து 14 டிசம்பருக்குள் வார்டு அலுவலகத்தில் புகார் அளிப்பார். ஜனவரி முதல் ஒவ்வொரு வீட்டிற்கும் மாதம் ₹100 வீதம் வடிகால் சுத்தம் செய்தல் குறித்து மக்கள் கருத்து வேறுபாடு இருந்ததால் முடிவு செய்யப்படவில்லை.",
+  "te-IN": "గ్రూప్ బస్ స్టాప్ దగ్గర ఉన్న రెండు డెడ్ స్ట్రీట్ లైట్ల గురించి వార్డ్ ఆఫీస్‌కు కంప్లైంట్ చేయాలని నిర్ణయించింది. మురుగన్ సెల్వం 14 డిసెంబర్ లోపు రెండు డెడ్ స్ట్రీట్ లైట్ల ఫోటోలు తీసి వార్డ్ ఆఫీస్‌కు కంప్లైంట్ ఫైల్ చేయాలి. సావిత్రి హెగ్డే తర్వాతి మీటింగ్‌లో పాత అకౌంట్స్ చూపించాలి. డ్రైన్ క్లీనింగ్ నెలకు ₹100 చొప్పున జనవరి నుండి ప్రతి ఇంటికి చేయాలా వద్దా అనేది ప్రజలు విభేదించడం వల్ల నిర్ణయించలేదు.",
+  "as-IN": "গোটটোৱে বাছ ষ্টপৰ ওচৰৰ দুটা মৰা ষ্ট্ৰীট লাইটৰ বিষয়ে ৱাৰ্ড অফিচত অভিযোগ কৰাৰ সিদ্ধান্ত লৈছে। মুৰুগান চেলভামে 14 ডিচেম্বৰৰ ভিতৰত দুটা মৰা ষ্ট্ৰীট লাইটৰ বাবে ফটো তোলা আৰু ৱাৰ্ড অফিচত অভিযোগ দাখিল কৰাৰ দায়িত্ব লৈছে। সৱিত্ৰী হেগড়ে পৰৱৰ্তী মিটিংত পুৰণি একাউণ্টছ দেখুওৱাৰ দায়িত্ব লৈছে। নলা পৰিষ্কাৰ কৰা আৰু জানুৱাৰীৰ পৰা প্ৰতি ঘৰৰ বাবে মাহিলী ₹100 লোৱাৰ বিষয়ে মানুহে মতবিৰোধ কৰাৰ বাবে এই সিদ্ধান্ত লোৱা হোৱা নাই।",
+  "kok-IN": "गटांन बस थांब्यालागीं दोन मेल्ल्या स्ट्रीट लायटीं विशीं वॉर्ड कार्यालयाक कागाळ करपाचो निर्णय घेतलो. सावित्री हेगडे फुडल्या बसकेंत पोरणीं खातीं दाखोवचीं. मुरुगन सेल्वम दोन मेल्ल्या स्ट्रीट लायटींचे फोटो काड आनी 14 डिसेंबर मेरेन वॉर्ड कार्यालयांत कागाळ कर. जानेवारी सावन दर म्हयन्याक घराक 100 रुपयांक गटार नितळ करतले हें थारूंक ना कारण लोकांची मतभेद आसा.",
+  "mai-IN": "जनवरी सँ प्रत्येक घरक लेल ₹100 मासिक दर सँ नाला साफ करब पर लोक असहमत छलाह। समूह बस स्टॉपक लग दूटा मरल स्ट्रीट लाइट केँ लऽ कऽ वार्ड ऑफिस मे शिकायत करबाक निर्णय केलक। सावित्री हेगड़े अगिला बैठक मे पुरान हिसाब देखाएब। मुरुगन सेल्वम 14 दिसंबर धरि दूटा मरल स्ट्रीट लाइट केँ लऽ कऽ वार्ड ऑफिस मे शिकायत दर्ज करबाक लेल फोटो लेब आ फाइल करब।",
+  "ne-IN": "समूहले बस स्टप नजिकका दुईवटा बिग्रिएका सडक बत्तीको बारेमा वडा कार्यालयमा उजुरी गर्ने निर्णय गर्‍यो। मुरुगन सेल्वमले 14 डिसेम्बरसम्म दुईवटा बिग्रिएका सडक बत्तीको फोटो खिचेर वडा कार्यालयमा उजुरी दर्ता गर्ने काम गर्नुहुनेछ। सावित्री हेगडेले अर्को बैठकमा पुराना हिसाब देखाउने काम गर्नुहुनेछ। प्रत्येक घरबाट मासिक ₹100 को दरले जनवरीदेखि ढल सफा गर्ने विषयमा सहमति भएन।",
+  "ur-IN": "گروپ نے بس اسٹاپ کے قریب دو خراب اسٹریٹ لائٹس کے بارے میں وارڈ آفس میں شکایت کرنے کا فیصلہ کیا۔ ساوتری ہیگڑے اگلی میٹنگ میں پرانے حساب دکھائیں گی۔ مروگن سیلوم 14 دسمبر تک دو خراب اسٹریٹ لائٹس کی تصاویر لیں گے اور وارڈ آفس میں شکایت درج کریں گے۔ ڈریئن کلیننگ ₹100 فی گھر ماہانہ جنوری سے شروع کرنے پر اختلاف ہوا اس لیے یہ فیصلہ نہیں ہوا۔"
+ },
+ "translations": {
+  "kn-IN": {
+   "Complain to ward office about two dead street lights near bus stop": "ಬಸ್ ನಿಲ್ದಾಣದ ಹತ್ತಿರವಿರುವ ಎರಡು ಹಾಳಾದ ಬೀದಿ ದೀಪಗಳ ಬಗ್ಗೆ ವಾರ್ಡ್ ಕಚೇರಿಗೆ ದೂರು ನೀಡುವುದು",
+   "December ward meeting": "ಡಿಸೆಂಬರ್ ವಾರ್ಡ್ ಮೀಟಿಂಗ್",
+   "Drain cleaning at ₹100 per home monthly starting January": "ಜನವರಿಯಿಂದ ಪ್ರತಿ ಮನೆಗೆ ತಿಂಗಳಿಗೆ ₹100 ದರದಲ್ಲಿ ಚರಂಡಿ ಸ್ವಚ್ಛಗೊಳಿಸುವಿಕೆ",
+   "Savitri proposed collecting ₹100 from each home monthly to hire a private company for drain cleaning, and Ravi agreed to start in January.": "ಸವಿತ್ರಿ ಅವರು ಪ್ರತಿ ಮನೆಯಿಂದ ತಿಂಗಳಿಗೆ ₹100 ಸಂಗ್ರಹಿಸಿ, ಚರಂಡಿ ಸ್ವಚ್ಛಗೊಳಿಸಲು ಖಾಸಗಿ ಕಂಪನಿಯನ್ನು ನೇಮಿಸಲು ಪ್ರಸ್ತಾಪಿಸಿದರು, ಮತ್ತು ರವಿ ಅವರು ಜನವರಿ ಯಿಂದ ಪ್ರಾರಂಭಿಸಲು ಒಪ್ಪಿಕೊಂಡರು",
+   "Show the old accounts at the next meeting": "ಮುಂದಿನ ಸಭೆಯಲ್ಲಿ ಹಳೆಯ ಲೆಕ್ಕಗಳನ್ನು ತೋರಿಸುವುದು",
+   "Take photos and file complaint to ward office for the two dead street lights": "ಎರಡು ಹಾಳಾದ ಬೀದಿ ದೀಪಗಳಿಗೆ ಫೋಟೋ ತೆಗೆದುಕೊಂಡು ವಾರ್ಡ್ ಕಚೇರಿಗೆ ದೂರು ದಾಖಲಿಸುವುದು",
+   "The group agreed to give a written complaint to the ward office with pole numbers and photos for two dead poles near the bus stop.": "ಬಸ್ ನಿಲ್ದಾಣದ ಬಳಿ ಇರುವ ಎರಡು ಸತ್ತ ಕಂಬಗಳಿಗೆ ಪೋಲ ಸಂಖ್ಯೆಗಳು ಮತ್ತು ಫೋಟೋಗಳೊಂದಿಗೆ ವಾರ್ಡ್ ಕಚೇರಿಗೆ ಲಿಖಿತ ದೂರು ನೀಡಲು ಗುಂಪು ಒಪ್ಪಿಕೊಂಡಿತು",
+   "next meeting": "ಮುಂದಿನ ಮೀಟಿಂಗ್"
+  },
+  "ta-IN": {
+   "Complain to ward office about two dead street lights near bus stop": "பேருந்து நிறுத்தத்திற்கு அருகில் உள்ள இரண்டு அணைந்த தெரு விளக்குகள் குறித்து வார்டு அலுவலகத்தில் புகார் அளித்தல்",
+   "December ward meeting": "டிசம்பர் வார்டு மீட்டிங்",
+   "Drain cleaning at ₹100 per home monthly starting January": "ஜனவரி முதல் ஒவ்வொரு வீட்டிற்கும் மாதம் ₹100 வீதம் வடிகால் சுத்தம் செய்தல்",
+   "Savitri proposed collecting ₹100 from each home monthly to hire a private company for drain cleaning, and Ravi agreed to start in January.": "சாவித்திரி ஒவ்வொரு வீட்டிலிருந்தும் மாதாந்திரம் ₹100 வசூலித்து, வடிகால் சுத்தம் செய்ய ஒரு தனியார் நிறுவனத்தை நியமிக்க முன்மொழிந்தார், மற்றும் ரவி ஜனவரி முதல் தொடங்க ஒப்புக்கொண்டார்",
+   "Show the old accounts at the next meeting": "அடுத்த கூட்டத்தில் பழைய கணக்குகளைக் காட்டுதல்",
+   "Take photos and file complaint to ward office for the two dead street lights": "இரண்டு அணைந்த தெரு விளக்குகளுக்குப் புகைப்படங்கள் எடுத்து வார்டு அலுவலகத்தில் புகார் அளித்தல்",
+   "The group agreed to give a written complaint to the ward office with pole numbers and photos for two dead poles near the bus stop.": "பஸ் ஸ்டாப் அருகே உள்ள இரண்டு சேதமடைந்த கம்பங்களுக்கு போல் எண்கள் மற்றும் புகைப்படங்களுடன் எழுத்துப்பூர்வமான புகார் ஒன்றை வார்டு அலுவலகத்தில் கொடுக்க குழு ஒப்புக்கொண்டது",
+   "next meeting": "அடுத்த மீட்டிங்"
+  },
+  "hi-IN": {
+   "Complain to ward office about two dead street lights near bus stop": "बस स्टॉप के पास दो खराब स्ट्रीट लाइट के बारे में वार्ड ऑफिस में शिकायत करना",
+   "December ward meeting": "दिसंबर वार्ड मीटिंग",
+   "Drain cleaning at ₹100 per home monthly starting January": "जनवरी से हर घर के लिए ₹100 प्रति माह पर नालियों की सफाई",
+   "Savitri proposed collecting ₹100 from each home monthly to hire a private company for drain cleaning, and Ravi agreed to start in January.": "सावित्री ने हर घर से हर महीने ₹100 इकट्ठा करने का प्रस्ताव दिया ताकि एक निजी कंपनी को नाली की सफाई के लिए काम पर रखा जा सके, और रवि ने जनवरी में शुरू करने के लिए सहमति दी",
+   "Show the old accounts at the next meeting": "अगली बैठक में पुराने हिसाब दिखाना",
+   "Take photos and file complaint to ward office for the two dead street lights": "दो खराब स्ट्रीट लाइट के लिए फोटो लेना और वार्ड ऑफिस में शिकायत दर्ज करना",
+   "The group agreed to give a written complaint to the ward office with pole numbers and photos for two dead poles near the bus stop.": "समूह ने बस स्टॉप के पास दो मृत खंभों के लिए पोल नंबर और तस्वीरों के साथ वार्ड कार्यालय को एक लिखित शिकायत देने के लिए सहमति दी",
+   "next meeting": "अगली मीटिंग"
+  }
+ }
+}

@@ -3,6 +3,7 @@
 The language model never supplies a quote or a time. It only points at transcript line numbers;
 quotes and audio clips are cut from those real lines, so every proof is something that was said.
 """
+import difflib
 import json
 import logging
 import re
@@ -77,41 +78,145 @@ def _transcribe(m: dict) -> None:
     _run(m["id"])
 
 
+SIDE = 0.8  # seconds. Shorter sounds under somebody else's voice are not worth a line of their own
+
+
 def to_lines(result: dict) -> list[dict]:
-    """Flatten Saaras output to [{v: voice, s: start, e: end, t: text}], splitting long turns into sentences."""
+    """Flatten Saaras output to [{v: voice, s: start, e: end, t: text}], splitting long turns into sentences. Talk on the side is
+    marked `side`: with no text when nobody could make it out, and with no voice when the voice cannot be right."""
+    words = [w for w in result.get("words") or [] if w.get("start") is not None and w.get("end") is not None]
     entries = ((result.get("diarized_transcript") or {}).get("entries")) or []
     if not entries and (result.get("transcript") or "").strip():
-        words = [w for w in result.get("words") or [] if w.get("end") is not None]
         entries = [{"speaker_id": "0", "transcript": result["transcript"], "start_time_seconds": 0.0,
                     "end_time_seconds": words[-1]["end"] if words else 30.0}]
-    words = [w for w in result.get("words") or [] if w.get("start") is not None and w.get("end") is not None]
+    turns = [{"v": str(e.get("speaker_id", "0")), "s": float(e["start_time_seconds"]), "e": float(e["end_time_seconds"]),
+              "t": (e.get("transcript") or "").strip()} for e in entries]
+    turns = [t for t in turns if t["t"]]
+    _share_out(turns, words)
+    _drop_copies(turns)
+    turns = [part for t in turns for part in _split_long(t)]
+    _doubt_voices(turns)
+    turns.sort(key=lambda t: t["s"])
     out = []
-    for e in sorted(entries, key=lambda e: e["start_time_seconds"]):
-        text = (e.get("transcript") or "").strip()
-        if text:
-            line = {"v": str(e.get("speaker_id", "0")), "s": float(e["start_time_seconds"]), "e": float(e["end_time_seconds"]), "t": text}
-            out += _split_long(line, words)
+    for t in turns:
+        t.pop("words", None)
+        if t["t"] or not (out and out[-1].get("side") and not out[-1]["t"] and t["s"] <= out[-1]["e"] + 1):
+            out.append(t)
+        else:  # one murmur, not three
+            out[-1]["e"] = max(out[-1]["e"], t["e"])
     return out
 
 
-def _split_long(line: dict, words: list[dict]) -> list[dict]:
-    if line["e"] - line["s"] <= 20:
-        return [line]
-    mine = [w for w in words if w["start"] >= line["s"] - 0.05 and w["end"] <= line["e"] + 0.05]
-    # When people overlap, words from another voice fall in this window too. Keep the turn whole rather than misquote.
-    squash = lambda s: re.sub(r"\s+", "", s)
-    if not mine or squash("".join(w["text"] for w in mine)) != squash(line["t"]):
-        return [line]
-    out, cur = [], []
+_squash = lambda s: re.sub(r"\s+", "", s)
+
+
+def _share_out(turns: list[dict], words: list[dict]) -> None:
+    """Give each turn its own timed words. Saaras lists them turn after turn, so each turn takes the next ones that spell what it says.
+    A turn whose words cannot be matched is left as it is, rather than misquoted."""
+    i = 0
+    for t in turns:
+        want = _squash(t["t"])
+        for a in range(i, min(i + 40, len(words))):
+            got, b = "", a
+            while b < len(words) and len(got) < len(want) and want.startswith(got):
+                got += _squash(words[b]["text"])
+                b += 1
+            if got == want:
+                t["words"], i = words[a:b], b
+                break
+
+
+def _heard_as(word: str) -> tuple[str, str]:
+    """A word's consonants and its script, so that "ಹಾಗಾದ್ರೆ" and "Haagaadre" can be seen to be one word."""
+    bones, script = "", ""
+    for c in word.lower():
+        kind = unicodedata.name(c, "").split()
+        if c.isdigit():
+            bones += str(unicodedata.digit(c))
+        elif "LETTER" in kind:
+            script = script or kind[0]
+            bones += re.sub("[aeiouyw]", "", kind[-1].lower() if kind[0] == "LATIN" else kind[-1].lower()[:1])
+    return bones or word.lower(), script
+
+
+def _stretch(of: set[int], i: int) -> range:
+    """The unbroken stretch of numbers around `i`."""
+    a = b = i
+    while a - 1 in of:
+        a -= 1
+    while b + 1 in of:
+        b += 1
+    return range(a, b + 1)
+
+
+def _drop_copies(turns: list[dict]) -> None:
+    """When two people talk at once, Saaras often hears only the louder one and writes those words under both names. In two real
+    recordings that was one line in seven. A copy gives itself away: the same word at the same instant. It stays with the turn it
+    belongs to, and is taken out of the other, so that nobody is quoted saying what someone else said."""
+    kin = [[_heard_as(w["text"]) for w in t.get("words", [])] for t in turns]
+    gone = [set() for _ in turns]
+    share = lambda i, script: sum(k[1] == script for k in kin[i]) / len(kin[i])
+    for a in range(len(turns)):
+        for b in range(a + 1, len(turns)):
+            if turns[a]["v"] == turns[b]["v"] or min(turns[a]["e"], turns[b]["e"]) <= max(turns[a]["s"], turns[b]["s"]):
+                continue
+            wa, wb = turns[a].get("words", []), turns[b].get("words", [])
+            same = [(i, j) for i, x in enumerate(wa) for j, y in enumerate(wb) if kin[a][i][0] == kin[b][j][0]
+                    and abs(x["start"] - y["start"]) < 0.15 and abs(x["end"] - y["end"]) < 0.25]
+            for i, j in same:
+                one, two = kin[a][i][1], kin[b][j][1]
+                x, y = share(a, one), share(b, two)
+                mine = x > y if one == two and min(x, y) < 0.15 and max(x, y) > 0.5 else len(wa) >= len(wb)  # a Tamil word belongs to the Tamil turn
+                gone[b if mine else a].add(j if mine else i)
+    for t, out, own in zip(turns, gone, kin):
+        if out:
+            left = [w for i, w in enumerate(t["words"]) if i not in out]
+            if len(left) < max(2, 0.25 * len(t["words"])):  # a scrap left over from the copying says nothing
+                t |= {"v": "", "t": "", "side": 1, "words": []}
+            else:  # a real sentence keeps its middle. Only a run of copied words at its start or end is cut
+                main = next((k for k, _ in Counter(k[1] for k in own).most_common() if k and k != "LATIN"), "LATIN")  # half English is still Kannada
+                cut = {i for i in out for j in [_stretch(out, i)] if (j[0] == 0 or j[-1] == len(own) - 1) and (len(j) >= 3 or len(j) == 2 and own[i][1] != main)}
+                left = [w for i, w in enumerate(t["words"]) if i not in cut]
+                if cut:
+                    t |= {"t": " ".join(w["text"] for w in left), "s": left[0]["start"], "e": left[-1]["end"], "words": left}
+    turns[:] = [t for t in turns if t["t"] or t["e"] - t["s"] >= SIDE]
+
+
+def _doubt_voices(turns: list[dict]) -> None:
+    """Words said underneath somebody else's are often given to the wrong person: two neighbours murmur in Tamil, and it lands on
+    whoever is leading the meeting in Kannada. If that voice never uses the script anywhere else, the line keeps its words and loses the name."""
+    script = lambda t: Counter(k for w in t["t"].split() for k in [_heard_as(w)[1]] if k and k != "LATIN").most_common(1)
+    under = lambda t: any(o["v"] != t["v"] and o["t"] and min(o["e"], t["e"]) - max(o["s"], t["s"]) >= 0.7 * (t["e"] - t["s"]) and o["e"] - o["s"] > t["e"] - t["s"] for o in turns)
+    below = [t for t in turns if t["t"] and t["e"] > t["s"] and under(t)]
+    usual = {}
+    for t in turns:
+        if t["t"] and not any(t is x for x in below):
+            usual.setdefault(t["v"], set()).update(k for k, _ in script(t))
+    for t in below:
+        if any(k not in usual[t["v"]] for k, _ in script(t)) if usual.get(t["v"]) else False:
+            t |= {"v": "", "side": 1}
+
+
+def _split_long(line: dict) -> list[dict]:
+    """Long turns become sentences, and a turn in which Saaras itself broke the line becomes one line for each part."""
+    mine, broken = line.get("words"), "\n" in line["t"]
+    if not mine or not line["t"] or line["e"] - line["s"] <= 20 and not broken:
+        return [line | {"t": re.sub(r"\s*\n\s*", " ", line["t"])}]
+    breaks, n = set(), 0
+    for part in line["t"].split("\n"):
+        n += len(_squash(part))
+        breaks.add(n)
+    out, cur, n = [], [], 0
     for w in mine:
         cur.append(w)
+        n += len(_squash(w["text"]))
         length = cur[-1]["end"] - cur[0]["start"]
-        if (w["text"][-1:] in ".?!।॥" and length >= 3) or length >= 18:
+        if n in breaks and broken or line["e"] - line["s"] > 20 and ((w["text"][-1:] in ".?!।॥" and length >= 3) or length >= 18):
             out.append(cur)
             cur = []
     if cur:
         out.append(cur)
-    return [{"v": line["v"], "s": c[0]["start"], "e": c[-1]["end"], "t": " ".join(w["text"] for w in c)} for c in out]
+    return [line | {"s": c[0]["start"], "e": c[-1]["end"], "t": " ".join(w["text"] for w in c), "words": c} for c in out]
 
 
 # ---------------------------------------------------------------- 2. whose voice is whose
@@ -121,7 +226,7 @@ def _suggest(m: dict) -> None:
     pairs scored 0.8 or more when people gave their names, and wrong ones at most 0.75."""
     lines = json.loads(m["lines"])
     people = store.rows("SELECT id,name FROM members WHERE group_id=?", m["group_id"])[:60]
-    voices = sorted({l["v"] for l in lines}, key=lambda v: (len(v), v))
+    voices = sorted({l["v"] for l in lines if l["v"]}, key=lambda v: (len(v), v))
     guess = {v: None for v in voices}
     ask = {f"voice{v}": {"type": "choice", "instructions": f"Whose voice is Voice {v}?", "criteria": {
         f"n{i}": f"{x['name']}: Voice {v} says this is their name, or someone calls {x['name']} and Voice {v} is the one who answers" for i, x in enumerate(people)}
@@ -241,8 +346,19 @@ def _int(x: dict, key: str) -> int:
         return 0
 
 
+_GARBLED = re.compile(r"[^\W\d_]{3,}\d{2,}|\d[\d:]*\d[^\W\d_]{4,}")
+
+
+def _mended(text: str, lines: list[dict]) -> str:
+    """A model once wrote "a night watch003 watchman". A slip like that is taken out, and what cannot be mended is left out."""
+    text = re.sub(r"\b([^\W\d_]{3,})\d[\d:]*\s+(?=\1)", "", text)
+    heard = " ".join(l["t"] for l in lines).lower()
+    return "" if any(_GARBLED.search(w) and w.strip(".,;:!?()\"'“”‘’").lower() not in heard for w in text.split()) else text
+
+
 def _numbered(lines: list[dict], who, start: int = 1) -> str:
-    return "\n".join(f"[{i}] {who(l)}: {l['t']}" for i, l in enumerate(lines, start))
+    return "\n".join(f"[{i}] {who(l) or 'Someone'}: {l['t']}" + (" (said on the side, not to everyone)" if l.get("side") else "") if l["t"] else
+                     f"[{i}] (people talking on the side, words not made out)" for i, l in enumerate(lines, start))
 
 
 def _names(m: dict) -> dict[str, str]:
@@ -266,7 +382,7 @@ points: every matter the group decided, argued over without settling, or put off
   title: under 14 words, with the amount and date if any.
     Decided or argued over: a full statement starting with a verb, such as "Repair the water tank for up to ₹12,000", not "Water tank".
     Only put off: just the name of the matter, such as "New gate timings", not "Discuss new gate timings".
-  detail: one sentence of context, or an empty string. Never add anything that was not said.
+  detail: one sentence of context, or an empty string. Never add anything that was not said. If somebody said they did not understand, write just that.
   start_line and end_line: the few lines that prove it, ideally where it was settled. At most 8 lines.
   revises: the number of an earlier point below that this one changes or settles, or 0.
 promises: every job a particular person took on or was given.
@@ -277,6 +393,10 @@ promises: every job a particular person took on or was given.
 old_promises: only for the earlier promises listed, and only if this meeting spoke about them. id: its number in that list.
   state: "done", "pending" or "dropped". start_line and end_line: the lines that show it.
 "Voice 3" is not a name: in a title or detail, call that person "one person".
+Many people try a language they are still learning, or begin in one and slip into another. Their grammar goes wrong and the transcript
+mishears them, so take their meaning from the whole line and from what others answer. A place or a name that comes up only once, in a line
+that reads oddly, was probably misheard: leave it out.
+Lines "said on the side" passed between two people, not to the meeting. They settle nothing, and they are nobody's yes, no or job.
 Ignore greetings, jokes and general chat. If nothing fits a list, leave it empty."""
 # The summary is never used. Writing it first is what makes the model read the whole meeting: on the example, asking for the
 # lists alone found every decision 2 times in 8, and asking for a summary first found them 7 or 8 times in 8.
@@ -314,8 +434,8 @@ def _analyse(m: dict) -> None:
             for p in _list(got, "points"):
                 r, title = _range(p, len(lines), first, len(part)), _text(p, "title")
                 if r and title:
-                    title = HOW_IT_WENT.sub("", title)
-                    new_points[-1].append({"title": title[0].upper() + title[1:], "detail": _text(p, "detail"), "first": r[0], "last": r[1],
+                    title = _mended(HOW_IT_WENT.sub("", title), lines) or HOW_IT_WENT.sub("", title)
+                    new_points[-1].append({"title": title[0].upper() + title[1:], "detail": _mended(_text(p, "detail"), lines), "first": r[0], "last": r[1],
                                            "revises": _int(p, "revises")})
             for p in _list(got, "promises"):
                 r, task, owner = _range(p, len(lines), first, len(part)), _text(p, "task"), _text(p, "owner")
@@ -329,8 +449,10 @@ def _analyse(m: dict) -> None:
         # Checked before they touch the record: on a long recording the model sometimes reads the "Points so far" back to us.
         so_far, new = len(points), _agreed_on(new_points, "title", by, both)
         for p in new:
-            n = Counter(v["revises"] for v in p.pop("votes")).most_common(1)[0][0]
+            votes = p.pop("votes")
+            n = Counter(v["revises"] for v in votes).most_common(1)[0][0]
             p.pop("revises")
+            p["detail"] = p["detail"] or next((v["detail"] for v in votes if v["detail"]), "")
             p["n"] = n if 1 <= n <= so_far else next((i for i, old_one in enumerate(points, 1) if _same(old_one["title"], p["title"])), 0)
         for p, real in zip(new, calls.map(lambda p: _check_point(p, lines, who), new)):
             n = p.pop("n")
@@ -398,8 +520,10 @@ def _chunks(lines: list[dict]):
 
 
 def _range(p: dict, total: int, first: int, count: int) -> tuple[int, int] | None:
-    """Accept only line numbers the model was actually shown."""
-    a, b = sorted((_int(p, "start_line"), _int(p, "end_line") or _int(p, "start_line")))
+    """Accept only line numbers the model was actually shown. Sarvam 105B garbles a key now and then, such as "start_summary": 6 for
+    "start_line": 6, and a whole matter was thrown away for it."""
+    near = lambda key: _int(p, key + "_line") or next((n for k in p if str(k).startswith(key) and (n := _int(p, k))), 0)
+    a, b = sorted((near("start") or near("end"), near("end") or near("start")))
     if a < first or b > min(total, first + count - 1):
         return None
     return a, min(b, a + 11)
@@ -510,20 +634,112 @@ def _check_point(p: dict, lines: list[dict], who) -> bool:
             "disputed": "Someone objected or said no, and that objection was never settled, even if the matter was then put off to later",
             "open": "Nobody objected. It was only raised or put off to later, with no decision"}}})
     real = a["kind"]["probabilities"]["matter"]
-    if real < (0.65 if lone else 0.3) or a["act"]["noul"] < 0.25:
+    # The second question decides only when the first is unsure. It once called a plain argument over a gate "nothing to settle" in 9
+    # readings of 27, and the argument was gone without a word. On 73 matters sorted by hand this keeps every real one and lets no more chat in.
+    if real < (0.65 if lone else 0.3) or real < 0.7 and a["act"]["noul"] < 0.25:
         return False
     a = a["status"]
     p["status"], p["sure"] = a["choice"], round(a["probabilities"][a["choice"]], 3)
+    if p["status"] != "open":
+        p["title"] = _a_question(p, lines, who)
     said = numbers(" ".join(l["t"] for l in lines[max(0, p["first"] - 4):p["last"] + 5]))
     missing = [n for n in numbers(p["title"]) if n not in said]
     if missing:  # an amount may have been spoken as words: "పది వేలు" is 10,000
         a = sarvam.decide(f"Part of a community meeting:\n{_around(p, lines, who)}", {n: {"type": "noul", "instructions": f"Did anyone say the number {n}, in digits or in words of any language?",
                           "criteria": {"true": "This exact number was said", "false": "It was not said, or a different number was said"}} for n in missing})
         missing = [n for n in missing if a[n]["noul"] < 0.7]
-    p["check_note"] = "number" if missing else "once" if lone or real < 0.5 else "status" if p["sure"] < 0.7 else ""
+    p["check_note"] = "number" if missing else "name" if _misheard(p, lines, who) else "once" if lone or real < 0.5 else "status" if p["sure"] < 0.7 else ""
     if p["status"] == "disputed":
         p["first"], p["last"] = with_objection(p, lines, who)
+    if p["status"] == "agreed" and (lost := did_not_follow(p, lines, who)):
+        p["status"], p["check_note"] = "open", LOST + ",".join(map(str, lost))
     return True
+
+
+LOST = "lost:"  # then the lines where people said it
+
+
+def did_not_follow(p: dict, lines: list[dict], who) -> list[int]:
+    """A yes only counts from someone who understood the question. "Sorry madam, I did not follow. How much money?" said one neighbour,
+    "everyone has agreed" said the chair, and the matter was stamped Agreed in 28 readings of 28. So Sarvam Prism is asked where each
+    person who spoke stood, and this gives the line of everyone who said they did not follow and never said yes after that."""
+    a, b = _reach(p, lines)
+    spoke: dict[str, list[int]] = {}
+    for i, l in enumerate(lines[a - 1:b], a):
+        if l["t"] and not l.get("side") and who(l) not in ("", "Someone", "Page"):
+            spoke.setdefault(who(l), []).append(i)
+    if not spoke:
+        return []
+    names = list(spoke)[:12]
+    said = sarvam.decide(f"Part of a community meeting:\n{_around(p, lines, who)}\n\nMatter: {p['title']}", {f"stand{i}": {
+        "type": "choice", "instructions": f"Where did {n} stand on this by the end: {p['title']}?", "criteria": {
+            "yes": f"{n} proposed it, or said yes to it", "no": f"{n} objected to it or said no",
+            "lost": f"{n} said they did not understand or did not follow it, and never said yes afterwards",
+            "silent": f"{n} said nothing for or against it"}} for i, n in enumerate(names)})
+    lost = [n for i, n in enumerate(names) if said[f"stand{i}"]["choice"] == "lost" and said[f"stand{i}"]["probabilities"]["lost"] >= 0.6]
+    where = sarvam.decide(f"Part of a community meeting:\n{_around(p, lines, who)}", {f"at{i}": {
+        "type": "choice", "instructions": f"In which line does {n} say that they did not understand this: {p['title']}?",
+        "criteria": {f"l{j}": f"Line [{j}]: {lines[j - 1]['t'][:140]}" for j in spoke[n]} | {"other": f"None. What {n} did not understand was some other matter, raised before or after this one"}}
+        for i, n in enumerate(lost)}) if lost else {}
+    return sorted(int(x["choice"][1:]) for x in where.values() if x["choice"] != "other")
+
+
+def lost_lines(p: dict) -> list[int]:
+    note = p.get("check_note") or ""
+    return [int(n) for n in note[len(LOST):].split(",") if n.isdigit()] if note.startswith(LOST) and p["status"] == "open" else []
+
+
+def stands(p: dict) -> str:
+    """The stamp, and "lost" for a matter that is open only because somebody did not follow it. It was not left for later, so no letter may say that."""
+    return "lost" if lost_lines(p) else p["status"]
+
+
+# How the record tells each ending to the model that writes the letters and the summary.
+ENDED = {"agreed": "Decided by the group", "disputed": "NOT decided, because people disagreed about it", "open": "NOT decided, left for later",
+         "lost": "NOT settled yet, because one person or more in the meeting said they did not understand it"}
+
+
+_DATES = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+          "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+
+
+def _a_question(p: dict, lines: list[dict], who) -> str:
+    """Everyone is asked whether they agree with a decision, so its title has to say what would be done. Nobody can say yes or no
+    to "Drain cleaning and monthly charge", and "Clean the drain" leaves out the ₹100 a month that they are asked for."""
+    says = lambda title: sarvam.decide(f"Heading in the minutes of a community meeting: {title}", {"says": {"type": "choice", "instructions": "What kind of heading is this?", "criteria": {
+        "action": "A full instruction that starts with a verb, such as “Repair the water tank for up to ₹12,000”",
+        "topic": "A noun phrase that names a subject, such as “Water tank repair” or “Drain cleaning and charge”"}}})["says"]["probabilities"]["action"]
+    said = numbers(" ".join(l["t"] for l in lines[max(0, p["first"] - 4):p["last"] + 5]) + p["title"])
+    priced = any("₹" in l["t"] for l in lines[p["first"] - 1:p["last"]])
+    if numbers(p["title"]) or not priced and says(p["title"]) >= 0.5:  # "Lift repair up to ₹18,000" is clear enough
+        return p["title"]
+    for heat in (0.1, 0.5):
+        better = " ".join(_text(sarvam.chat_json(DATA_RULE + """You write headings for the minutes of a community meeting in India, in short, plain English that translates well.
+proposal: what somebody in these lines wants the group to do about the matter, in one sentence, with the amount and how often it is paid, if they were said.
+  Take it as it was first put to the group, without the objections and conditions of others.
+title: the same in under 14 words, starting with a verb: "Repair the water tank for up to ₹12,000", "Write to the council about the broken gate".
+Never say whether it was agreed, and never add anything that was not said.""", f"Lines:\n{_around(p, lines, who)}\n\nMatter: {p['title']}" + ("\nMoney was asked for, so the title must say how much." if priced else ""), '{"proposal": "", "title": ""}', heat), "title").split()).rstrip(". ")
+        if better and numbers(better) <= said and (numbers(better) if priced else says(better) >= 0.5):
+            return better[:240]
+    return p["title"]
+
+
+def _misheard(p: dict, lines: list[dict], who) -> bool:
+    """Whether a name on the record was never said. "Madam, street light" was written down as "Adam Street light", and Adam Street went
+    on the record. Real names scored 0.68 at most here, that one 0.91 or more."""
+    known = {w for l in lines for w in who(l).split()} | _DATES
+    runs = [m.split() for text in (p["title"], p["detail"]) for part in re.split(r"(?<=[.?!])\s+", text)
+            for i, m in enumerate(re.findall(r"(?:^|(?<=[\s(“\"']))[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*", part))
+            if i or not part.startswith(m) or " " in m]
+    names = list(dict.fromkeys(" ".join(r) for r in runs if not set(r) & known))[:6]
+    if not names:
+        return False
+    a = sarvam.decide(f"Part of a community meeting, written down by a machine that sometimes mishears:\n{_around(p, lines, who)}", {f"n{i}": {
+        "type": "choice", "instructions": f"Where does “{n}” in this transcript come from?", "criteria": {
+            "said": f"Somebody really said the name “{n}”: it makes sense in the line where it stands",
+            "misheard": f"The machine misheard ordinary words as a name: “{n}” makes no sense there, or nobody else speaks of it that way",
+            "absent": "It is not in the transcript"}} for i, n in enumerate(names)})
+    return any(x["probabilities"]["misheard"] >= 0.8 for x in a.values())
 
 
 def _whose(p: dict, lines: list[dict], who, owners: list[str]) -> str:
@@ -576,15 +792,33 @@ def numbers(text: str) -> set[str]:
     return {re.sub(r"\.0+$", "", n.replace(",", "")) for n in found}
 
 
+# "By Wednesday" once became "by Tuesday" in Tamil, with the right date beside it. The seven days in every language of the app, Monday first.
+# Where a day is also an ordinary word (silver, month, week, collect), only its full form counts.
+_WEEKDAYS = [re.compile(unicodedata.normalize("NFC", d), re.I) for d in (
+    r"\bMonday\b|सोम(?:वार|बार|ार|\s?दिन)|সোমবা|સોમવાર|ਸੋਮਵਾਰ|ସୋମବାର|திங்க[ளட]்?\s?க?்?\s?கிழமை|సోమవార|ಸೋಮವಾರ|തിങ്കളാഴ്ച|سوموار|پیر (?:کے دن|تک|کو)",
+    r"\bTue(?:sday)?\b|मंग[लळ](?:वार|बार|ार|\s?दिन)|मङ्गल[वब]ार|ম(?:ঙ্গ|ঙ)লবা|મંગળવાર|ਮੰਗਲਵਾਰ|ମଙ୍ଗଳବାର|செவ்வாய்க?்?\s?கிழமை|మంగళవార|ಮಂಗಳವಾರ|ചൊവ്വാഴ്ച|منگل",
+    r"\bWednesday\b|बुध(?:वार|बार|\s?दिन)|বুধবা|બુધવાર|ਬੁੱ?ਧਵਾਰ|ବୁଧବାର|புதன்\s?க?்?\s?கிழமை|బుధవార|ಬುಧವಾರ|ബുധനാഴ്ച|بدھ",
+    r"\bThu(?:rsday)?\b|गुर[ुू][वब]ार|बृहस्पति(?:वार|बार|\s?दिन)|वीरवार|बि[हरे]+ी?बार|बिरेस्तार|বৃহস্পতিবা|ગુર[ુૂ]વાર|ਵੀਰਵਾਰ|ਗੁਰੂ?ਵਾਰ|ଗୁରୁବାର|வியாழக?்?\s?கிழமை|గురువార|ಗುರುವಾರ|വ്യാഴാഴ്ച|جمعرات",
+    r"\bFri(?:day)?\b|शुक्र(?:वार|बार|ार|\s?दिन)|শুক্[রৰ]বা|শুকু[রৰ]বা|શુક્રવાર|ਸ਼ੁੱ?ਕਰਵਾਰ|ଶୁକ୍ରବାର|வெள்ளிக?்?\s?கிழமை|శుక్రవార|ಶುಕ್ರವಾರ|വെള്ളിയാഴ്ച|جمعہ|جمعے",
+    r"\bSaturday\b|शनि(?:वार|बार|\s?दिन)|शनिश्चर|शेनवार|শনিবা|શનિવાર|ਸ਼ਨੀਵਾਰ|ਸ਼ਨਿੱਚਰ|ଶନିବାର|சனிக?்?\s?கிழமை|శనివార|ಶನಿವಾರ|ശനിയാഴ്ച|ہفتے کے دن",
+    r"\bSunday\b|रवि(?:वार|बार|\s?दिन)|इतवार|आइतबार|आयतार|ऐतवार|[রৰ]বিবা|দেওবা|રવિવાર|ਐਤਵਾਰ|ରବିବାର|ஞாயிற்றுக?்?\s?கிழமை|ఆదివార|ಭಾನುವಾರ|ರವಿವಾರ|ഞായറാഴ്ച|اتوار")]
+
+
+def days(text: str) -> set[int]:
+    """The days of the week a text names, in any language of the app."""
+    text = unicodedata.normalize("NFC", text)
+    return {i for i, d in enumerate(_WEEKDAYS) if d.search(text)}
+
+
 # ---------------------------------------------------------------- 4. personal voice notes
 BRIEF = """You write a short spoken note that tells one person what happened at a community meeting.
-Write it in {lang}, the way a kind neighbour would tell an older person: everyday words, short sentences, 50 to 90 words.
-{script}"Quotes" means price quotes from companies. "Accounts" means the record of the group's money (हिसाब in Hindi), not bank accounts.
-Use only the facts given. Do not add, guess or explain anything else. No lists, no headings, no emoji.
-Say hello and go straight to it, with no other pleasantries. Order: greet them with "{hello}", and by name if a name is given, adding no title that is not in the name, then {job}, then what was
-decided, then what was NOT decided because people disagreed, then what was left for later. Keep these apart: never write that the
+Write it in {lang}, the way a kind neighbour would tell an older person: everyday words, short sentences, 90 words at most, and fewer when there is little to tell.
+{script}{terms}Use only the facts given. Do not add, guess or explain anything else. No lists, no headings, no emoji.
+Say hello and go straight to it, with no other pleasantries. Order: greet them with "{hello}", and by name if a name is given, adding no title that is not in the name, then {job}, {then}, and nothing after that. Keep these apart: never write that the
 group decided, agreed or raised something that is listed as not decided. What the group decided is still to be done: never write that it has happened. "Background" only helps you choose what matters to them: it is not a job, and must not appear in the note.
 Write every amount, date and number in digits exactly as in the facts, using the digits 0 to 9."""
+# Only when the word is in the facts: told what "Accounts" means at a meeting where nobody spoke of them, it once added that nothing was decided about the Accounts.
+TERMS = {"quote": '"Quotes" means price quotes from companies. ', "account": '"Accounts" means the record of the money of the group (हिसाब in Hindi), not bank accounts. '}
 SCRIPT = ("Use {own} letters only, never English letters. Everyday English words such as lift, meeting, WhatsApp and parking are fine "
           "when written in {own} letters, and so are people's names. "
           'For "you", always say {you}, the respectful word, as to an elder. ')
@@ -604,9 +838,9 @@ def facts(m: dict, member: dict | None) -> str:
             out.append("They have no job from this meeting, and the note does not say so.")
     else:
         out.append("This note goes to several people. Greet everyone together, and nobody by name.")
-    word = {"agreed": "Decided by the group", "disputed": "NOT decided, because people disagreed about it", "open": "NOT decided, left for later"}
     for p in store.rows("SELECT * FROM points WHERE meeting_id=? ORDER BY first", m["id"]):
-        out.append(f"{word[p['status']]}: {p['title'].rstrip('.')}. {p['detail']}".strip())
+        # The detail says by name who did not understand. That is for the organiser: a letter to the whole street does not point at anyone.
+        out.append(f"{ENDED[stands(p)]}: {p['title'].rstrip('.')}. {'' if stands(p) == 'lost' else p['detail']}".strip())
     return "\n".join(out)
 
 
@@ -618,14 +852,16 @@ def talk_facts(m: dict, member: dict) -> str:
 
 def when(p: dict) -> str:
     """When a job is due, in English: the date if there is one, or else the words used."""
-    return f"by {date.fromisoformat(p['due_date']):%d %B}".replace(" 0", " ") if p["due_date"] else p["due"]
+    if p["due_date"]:
+        return f"by {date.fromisoformat(p['due_date']):%d %B}".replace(" 0", " ")
+    return "" if p["due"].lower() in p.get("task", "").lower() else p["due"]  # "show the accounts at the next meeting" already says when
 
 
 def _when(p: dict) -> str:
     return f" ({when(p)})" if when(p) else ""
 
 
-LETTER = ("Hello {name}.", "Your job", "This was decided", "This was not decided, because people disagreed", "This was left for later")
+LETTER = ("Hello {name}.", "Your job", "This was decided", "This was not decided, because people disagreed", "This was left for later", "This is not settled yet, because one person or more did not understand it")
 
 
 def phrases(lang: str) -> dict[str, str]:
@@ -647,16 +883,16 @@ def _plain(m: dict, member: dict | None, lang: str) -> list[str]:
     record's own entries as they are translated everywhere else."""
     points = store.rows("SELECT * FROM points WHERE meeting_id=? ORDER BY first", m["id"])
     jobs = store.rows("SELECT * FROM promises WHERE meeting_id=? AND member_id=?", m["id"], member["id"]) if member else []
-    tr = translate_many(([member["name"]] if member else []) + [p["title"] for p in points] + [x for p in jobs for x in (p["task"], when(p)) if x], lang) if lang != "en-IN" else {}
+    tr = translate_many([p["title"] for p in points] + [x for p in jobs for x in (p["task"], when(p)) if x], lang) if lang != "en-IN" else {}
     own = phrases(lang)
     t = lambda x: (own.get(x) or (careful(x, lang) if lang != "en-IN" else x)).rstrip(" .।۔")
     r = lambda x: tr.get(x, x).rstrip(".")
     hello, job, *leads = LETTER
     stop = _stop(lang)
-    say = [t(hello).replace("{name}", tr.get(member["name"], member["name"])) + stop] if member else []
+    say = [t(hello).replace("{name}", spelt([member["name"]], lang)[member["name"]]) + stop] if member else []
     say += [f"{t(job)}: {r(p['task'])}{f' ({r(when(p))})' if when(p) else ''}{stop}" for p in jobs]
-    for status, lead in zip(("agreed", "disputed", "open"), leads):
-        some = [r(p["title"]) for p in points if p["status"] == status][:4]
+    for status, lead in zip(("agreed", "disputed", "open", "lost"), leads):
+        some = [r(p["title"]) for p in points if stands(p) == status][:4]
         say += [f"{t(lead)}: {'; '.join(some)}{stop}"] if some else []
     return say
 
@@ -667,21 +903,72 @@ def write_brief(m: dict, member: dict | None, lang: str) -> dict:
     f, name, own = facts(m, member), config.LANGS[lang][0], config.LANGS[lang][1]
     jobs = member and store.one("SELECT 1 FROM promises WHERE meeting_id=? AND member_id=?", m["id"], member["id"])
     hello = (phrases(lang).get(LETTER[0]) or LETTER[0]).replace("{name}", "").strip(" .,।۔")
-    ask = BRIEF.format(lang=name, hello=hello, script="" if lang == "en-IN" else SCRIPT.format(own=own, you=_YOU[lang]), job="the job THEY took on, exactly as given (getting quotes for a repair is not doing the repair), and by when" if jobs else
-                       "go straight to the decisions, because they have no job: never write that they agreed to do anything")
-    text, english = _true_note(ask, f, lang, lambda note: says_the_same(note, m, member))
+    ask = BRIEF.format(lang=name, hello=hello, script="" if lang == "en-IN" else SCRIPT.format(own=own, you=_YOU[lang]), terms=_terms(f), job=f"the job THEY took on, exactly as given{' (getting quotes for a repair is not doing the repair)' if re.search('quote', f, re.I) else ''}, and by when" if jobs else
+                       "go straight to the decisions, because they have no job: never write that they agreed to do anything", then=_then(m))
+    names = _spelt(m["group_id"], f, lang)
+    if names:
+        ask += "\nWrite these names exactly like this: " + ", ".join(f"{a} = {b}" for a, b in names.items()) + "."
+    text, english = _true_note(ask, f, lang, names, true=lambda note: says_the_same(note, m, member) and not mixed_up(note, facts(m, member and member | {"about": ""})))
     if not text:
         text, english = plain_brief(m, member, lang), plain_brief(m, member, "en-IN")
     return {"lang": lang, "text": text, "english": english, "audio": _voice(text, lang)}
 
 
-def _true_note(ask: str, f: str, lang: str, true) -> tuple[str, str]:
+def _terms(f: str) -> str:
+    said = "".join(text for word, text in TERMS.items() if re.search(rf"\b{word}", f, re.I))
+    return said and said.rstrip() + "\n"
+
+
+def mixed_up(note: str, record: str) -> bool:
+    """A letter once sent somebody to fetch "a quote for ₹300", when the ₹300 belonged to another matter. Every number was in the record, so
+    counting them found nothing. Tried on 17 right letters and 10 wrong ones in 10 languages: right ones scored 0.06 or less, 9 of the wrong ones 0.27 or more."""
+    a = sarvam.decide(f"The record of a meeting:\n{record}\n\nA note about that meeting:\n{note}", {"mistake": {
+        "type": "noul", "instructions": "Does the note contain a mistake of fact when it is held against the record: an amount, date, person or job that belongs to something else?", "criteria": {
+            "true": "At least one sentence gives an amount, date, person or job wrongly", "false": "No sentence contradicts the record. Leaving something out is not a mistake"}}})
+    return a["mistake"]["noul"] >= 0.15
+
+
+def spelt(names: list[str], lang: str) -> dict[str, str]:
+    """Whole names in the reader's letters. Sent along with the matters to be translated, Nasreen came back as Nazar in Tamil and Meena Kulkarni as Geeta in Konkani."""
+    have = cached(names, lang)
+    left = [n for n in dict.fromkeys(names) if n not in have]
+    if not left:
+        return have
+    try:
+        got = sarvam.chat_json(f"Write each person's name in {config.LANGS[lang][1]} script, the way {config.LANGS[lang][0]} newspapers spell it. Keep the sound of the name. Never swap it for another name.",
+                               json.dumps({str(i): n for i, n in enumerate(left)}, ensure_ascii=False), json.dumps({str(i): "" for i in range(len(left))}), 0.1)
+    except SarvamError:
+        got = {}
+    for i, n in enumerate(left):
+        t = _text(got, str(i))
+        if t and len(t.split()) == len(n.split()) and in_script(t, lang, 0):
+            store.run("INSERT OR REPLACE INTO translations VALUES(?,?,?)", lang, n, t)
+            have[n] = t
+        else:
+            have[n] = n  # a name in English letters is still that person's name
+    return have
+
+
+def _spelt(group_id: int, f: str, lang: str) -> dict[str, str]:
+    """The first names of the members these facts speak of, in the reader's letters. Left to spell them by itself, a letter once called Arun "Arjun"."""
+    if lang == "en-IN":
+        return {}
+    full = [r["name"] for r in store.rows("SELECT name FROM members WHERE group_id=?", group_id) if re.search(rf"\b{re.escape(r['name'].split()[0])}\b", f)]
+    return {n.split()[0]: t.split()[0] for n, t in spelt(full, lang).items() if t.split() and in_script(t, lang, 0)}
+
+
+def names_kept(note: str, english: str, names: dict[str, str]) -> bool:
+    """Everyone the note speaks of, by its own English, is there under their own name. Endings are joined on in Tamil or Malayalam and change the last letter, so that one is left out."""
+    return all(b in note or a in note or len(b) > 3 and b[:-1] in note for a, b in names.items() if re.search(rf"\b{re.escape(a)}\b", english))
+
+
+def _true_note(ask: str, f: str, lang: str, names: dict[str, str] = {}, *, true) -> tuple[str, str]:
     """Up to three tries at a note that passes every check. Two empty strings if none does."""
     text = english = ""
     for heat in (0.2, 0.5, 0.7):
         got = sarvam.chat_json(ask, f, '{"note": "the whole note as one string", "english": "the same note in English"}', heat)
         new = _text(got, "note")
-        if sound(new, f, lang) and true(new):
+        if sound(new, f, lang) and names_kept(new, _text(got, "english"), names) and true(new):
             text, english = new, _text(got, "english")
             if in_script(new.replace("WhatsApp", ""), lang, 0.0):
                 break  # a true note with an English word or two in it is kept, but only if no try is cleaner
@@ -689,15 +976,26 @@ def _true_note(ask: str, f: str, lang: str, true) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------- the whole meeting in a few sentences
+THEN = {"agreed": "then what was decided", "disputed": "then what was NOT decided because people disagreed", "open": "then what was left for later",
+        "lost": "then, in one sentence, what is NOT settled yet, and that this is because one person or more did not understand it (never that the group did not understand it, and never that it will be done)"}
+
+
+def _then(m: dict, *between: str) -> str:
+    """Only the parts this meeting has. Asked for "what was left for later" when nothing was, the model makes something up."""
+    has = {stands(p) for p in store.rows("SELECT status,check_note FROM points WHERE meeting_id=?", m["id"])}
+    return ", ".join([THEN[s] for s in ("agreed",) if s in has] + list(between) + [THEN[s] for s in ("lost", "disputed", "open") if s in has]) or "and nothing else"
+
+
 SUMMARY = """You write the short summary of a community meeting that everyone in the group will read, including people who were not there.
-Write it in {lang}, as four to six short, complete sentences in everyday words.
+Write it in {lang}, in short, complete sentences in everyday words, six at most, and only as many as the facts need.
 {script}Use only the facts given. Do not add, guess or explain anything else. Start with the first decision: no greeting, no introduction, no lists, no headings, no emoji.
 Write natural, whole sentences. Never copy a label with a colon, such as "Decided by the group:" or "agreed to:".
+Say of each decision that the group decided it. "Pay ₹100 a month" on its own reads like an order.
 Name people only for the jobs they took on, never for what they suggested or objected to.
-Order: what was decided, then who will do what and by when, naming each person, then what was NOT decided because people disagreed, then what was left for later. Each matter once.
+Order: {then}. Each matter once, and nothing after that.
 Keep these apart: never write that the group decided, agreed or raised something that is listed as not decided. What the group decided is still to be done:
 never write that it has happened. Never write that a person agreed to a job if the facts say they did not clearly agree.
-Write every amount, date and number in digits exactly as in the facts, using the digits 0 to 9."""
+Write every amount, date and number in digits exactly as in the facts, using the digits 0 to 9, and keep the ₹ sign."""
 
 
 def _all_jobs(m: dict) -> list[dict]:
@@ -709,11 +1007,10 @@ def summary_facts(m: dict, lang: str = "en-IN") -> str:
     once turned Farida into Fatima. The English is kept beside each summary: when the record is corrected it changes, and
     the old summary is no longer shown."""
     points, jobs = store.rows("SELECT * FROM points WHERE meeting_id=? ORDER BY first", m["id"]), _all_jobs(m)
-    said = [p["title"] for p in points] + [x for p in jobs for x in (p["name"], p["task"], when(p)) if x]
-    tr = translate_many(list(dict.fromkeys(said)), lang) if lang != "en-IN" else {}
+    said = [p["title"] for p in points] + [x for p in jobs for x in (p["task"], when(p)) if x]
+    tr = translate_many(list(dict.fromkeys(said)), lang) | spelt([p["name"] for p in jobs if p["name"]], lang) if lang != "en-IN" else {}
     r = lambda x: tr.get(x, x).rstrip(" .।۔")
-    word = {"agreed": "Decided by the group", "disputed": "NOT decided, because people disagreed about it", "open": "NOT decided, left for later"}
-    out = [f"{word[p['status']]}: {r(p['title'])}." for p in points]
+    out = [f"{ENDED[stands(p)]}: {r(p['title'])}." for p in points]
     for p in jobs:
         what = r(p["task"]) + (f" ({r(when(p))})" if when(p) else "")
         out.append(f"Nobody has taken this on yet: {what}." if not p["name"] else f"{r(p['name'])} agreed to: {what}." if p["accepted"] >= 0.6
@@ -724,7 +1021,7 @@ def summary_facts(m: dict, lang: str = "en-IN") -> str:
 def plain_summary(m: dict, lang: str) -> str:
     """Used when the written one fails its checks: fixed phrases and the record's own entries, as in plain_brief."""
     jobs = [p for p in _all_jobs(m) if p["name"] and p["accepted"] >= 0.6][:6]
-    tr = translate_many([x for p in jobs for x in (p["name"], p["task"], when(p)) if x], lang) if lang != "en-IN" else {}
+    tr = translate_many([x for p in jobs for x in (p["task"], when(p)) if x], lang) | spelt([p["name"] for p in jobs], lang) if lang != "en-IN" else {}
     r = lambda x: tr.get(x, x).rstrip(".")
     lead = phrases(lang).get("Who will do what") or "Who will do what"
     who = [f"{lead}: " + "; ".join(f"{r(p['name'])}, {r(p['task'])}{f' ({r(when(p))})' if when(p) else ''}" for p in jobs) + _stop(lang)] if jobs else []
@@ -746,8 +1043,9 @@ def write_summary(m: dict, lang: str) -> str:
     own = lambda note: not re.search(r"decided[^.]*:|agreed to:", note, re.I)  # the facts handed back as they were
     named = lambda note: len(jobs) > 4 or all(part in note for p in jobs if p["name"] for part in names.get(p["name"], p["name"]).split())
     ask = SUMMARY.format(lang=config.LANGS[lang][0], script="" if lang == "en-IN" else SCRIPT.format(own=config.LANGS[lang][1], you=_YOU[lang])
-                         + f"The matters, jobs and names are already in {config.LANGS[lang][0]}. Keep their wording, copy every name letter for letter, and only join them into sentences.\n")
-    text = _true_note(ask, f + "\n" + " ".join(counted(record)), lang, lambda note: own(note) and named(note) and says_the_same(note, m, None, jobs) and nothing_new(note, record))[0] or plain_summary(m, lang)
+                         + f"The matters, jobs and names are already in {config.LANGS[lang][0]}. Keep their wording, copy every name letter for letter, and only join them into sentences.\n",
+                         then=_then(m, *(["then who will do what and by when, naming each person"] if jobs else [])))
+    text = _true_note(ask, f + "\n" + " ".join(counted(record)), lang, true=lambda note: own(note) and named(note) and says_the_same(note, m, None, jobs) and nothing_new(note, record) and not mixed_up(note, record) and reported(note))[0] or plain_summary(m, lang)
     if store.one("SELECT 1 FROM meetings WHERE id=?", m["id"]):  # it may have been deleted meanwhile
         store.run("INSERT OR REPLACE INTO summaries VALUES(?,?,?,?)", m["id"], lang, record, text)
     return text
@@ -785,8 +1083,8 @@ _COUNT = dict(one="1", two="2", three="3", four="4", five="5", six="6", seven="7
 
 
 def sound(note: str, f: str, lang: str) -> bool:
-    """Right length, right script, respectful, and no number that is not in the facts."""
-    return 40 <= len(note) <= 1300 and numbers(note) <= numbers(f) | counted(f) and in_script(note, lang, 0.12) and polite(note, lang) and not _GLUED.search(note)
+    """Right length, right script, respectful, and no number or day of the week that is not in the facts."""
+    return 40 <= len(note) <= 1300 and numbers(note) <= numbers(f) | counted(f) and days(note) <= days(f) and in_script(note, lang, 0.12) and polite(note, lang) and not _GLUED.search(note)
 
 
 def counted(english: str) -> set[str]:
@@ -817,6 +1115,13 @@ def says_the_same(note: str, m: dict, member: dict | None, everyone: list[dict] 
         for i, p in enumerate(points) if p["status"] != "agreed"}
     ask |= {f"j{i}": {"type": "noul", "instructions": f"Does the note tell {member['name']} that this is their own job: {p['task']}?", "criteria": {
         "true": "It says they agreed to do it, or were asked to do it", "false": "It gives this job to someone else or to everyone, or does not mention it"}} for i, p in enumerate(jobs)}
+    # "The group did not understand", said a summary, when one neighbour had not. Another began "₹300 will be collected", and only then said that it is not settled.
+    ask |= {f"l{i}": {"type": "choice", "instructions": f"Who, does the note say, did not understand this: {p['title']}?", "criteria": {
+        "some": "One person, one person or more, some people, or somebody it names", "all": "The group, everybody, or people in general", "unsaid": "It does not say who, or does not speak of understanding"}}
+        for i, p in enumerate(points) if stands(p) == "lost"}
+    ask |= {f"g{i}": {"type": "noul", "instructions": f"Does any one sentence, read by itself, say that this is going to happen: {p['title']}?", "criteria": {
+        "true": "A sentence says that it will be done, collected, paid or changed, even if the next sentence takes it back", "false": "Every sentence that names it says that it is not settled, not decided or only proposed"}}
+        for i, p in enumerate(points) if stands(p) == "lost"}
     # The wording of these checks was picked by trying them on letters with a known fault: an invented job, a missing job, a dispute told as a decision.
     if member and jobs:
         ask["more"] = {"type": "noul", "instructions": f"Leave out this: {'; '.join(p['task'] for p in jobs)}. Does the note say {member['name']} agreed to do, or will do, some other work too?",
@@ -856,6 +1161,8 @@ def says_the_same(note: str, m: dict, member: dict | None, everyone: list[dict] 
         # "People disagreed" and "left for later" shade into each other. Decided or not decided is what must never be wrong.
         if p["status"] == "agreed":
             return said == "agreed" and got[f"d{i}"]["probabilities"]["finished"] < 0.7
+        if stands(p) == "lost" and (got[f"l{i}"]["probabilities"]["some"] < 0.4 or got[f"g{i}"]["noul"] >= 0.6):  # 16 notes in 6 languages: wrong ones scored 0.06 or less, or 0.84 or more
+            return False
         # In a summary, "will be looked at later" scores up to 0.32, and a false "was decided" 0.97.
         return said != "agreed" and got[f"n{i}"]["noul"] < (0.5 if everyone is not None and p["status"] == "open" else 0.15)
 
@@ -879,10 +1186,19 @@ def nothing_new(note: str, record: str) -> bool:
     return a["new"]["probabilities"]["yes"] < 0.2
 
 
+def reported(note: str) -> bool:
+    """A summary once began "Pay ₹300 per month from each house", which reads like an order from whoever sent it."""
+    a = sarvam.decide(f"A note to everyone about a meeting:\n{note}", {"tone": {
+        "type": "choice", "instructions": "How does the note put the things it lists?", "criteria": {
+            "reported": "Every sentence reports: that the group decided something or did not, or who will do a job",
+            "ordered": "At least one sentence is only an instruction or a heading, such as “Pay ₹100 a month” or “Repairing the tank”, and does not say that the group decided it"}}})
+    return a["tone"]["probabilities"]["ordered"] < 0.5
+
+
 def careful(english: str, lang: str) -> str:
-    """Translate, and ask the other model when a number got lost on the way."""
+    """Translate, and ask the other model when a number got lost on the way, or a day changed."""
     text = sarvam.translate(english, lang)
-    return text if numbers(text) == numbers(english) else sarvam.translate(english, lang, second=True)
+    return text if numbers(text) == numbers(english) and days(text) <= days(english) else sarvam.translate(english, lang, second=True)
 
 
 def _voice(text: str, lang: str) -> str | None:
@@ -960,8 +1276,13 @@ def record_texts(group_id: int, meeting_id: int | None = None) -> list[str]:
         out += [r["english"] for r in store.rows(
             "SELECT r.english FROM replies r LEFT JOIN points a ON a.id=r.point_id LEFT JOIN promises b ON b.id=r.promise_id "
             "WHERE r.settled=1 AND ? IN (a.meeting_id,b.meeting_id)", m["id"])]
+        out += [r["back_english"] for r in store.rows("SELECT r.back_english FROM replies r JOIN points a ON a.id=r.point_id WHERE r.settled=1 AND a.meeting_id=?", m["id"])]
         out += changes.texts(m["id"])
     return [t for t in dict.fromkeys(out) if t]
+
+
+def _wordy(text: str) -> bool:
+    return any(c.isalnum() for c in text)
 
 
 def cached(texts: list[str], lang: str) -> dict[str, str]:
@@ -972,7 +1293,7 @@ def cached(texts: list[str], lang: str) -> dict[str, str]:
         part = texts[i:i + 400]
         out |= {r["source"]: r["text"] for r in store.rows(
             f"SELECT source,text FROM translations WHERE lang=? AND source IN ({','.join('?' * len(part))})", lang, *part)}
-    return out
+    return out | {t: t for t in texts if not _wordy(t)}  # a reply of "??" once came back as "sharing the accounts"
 
 
 ENTRIES = """These are entries from the minutes of a community meeting in India: matters, notes on them, jobs and replies.
@@ -1008,7 +1329,7 @@ def translate_many(texts: list[str], lang: str) -> dict[str, str]:
                 continue
             for i, t in enumerate(left, 1):
                 text = heading(_text(got, str(i)).rstrip("।. ").translate(_DIGITS))
-                if text and numbers(t) <= numbers(text) <= numbers(t) | counted(t) and in_script(text.replace("WhatsApp", "") or text, lang, english):
+                if text and numbers(t) <= numbers(text) <= numbers(t) | counted(t) and days(text) <= days(t) and in_script(text.replace("WhatsApp", "") or text, lang, english):
                     out[t] = text
         return [(t, out.get(t) or careful(t, lang)) for t in b]
 
@@ -1016,6 +1337,16 @@ def translate_many(texts: list[str], lang: str) -> dict[str, str]:
         for src, text in pairs:
             store.run("INSERT OR REPLACE INTO translations VALUES(?,?,?)", lang, src, text)
             have[src] = text
+    return have
+
+
+def sentences(texts: list[str], lang: str) -> dict[str, str]:
+    """Whole sentences in the reader's language. The entries above are headings, and a question put through them comes back as one."""
+    have = cached(texts, lang)
+    todo = [t for t in dict.fromkeys(texts) if t not in have]
+    for t, text in zip(todo, wording.map(lambda t: careful(t, lang), todo)):
+        store.run("INSERT OR REPLACE INTO translations VALUES(?,?,?)", lang, t, text)
+        have[t] = text
     return have
 
 
@@ -1039,10 +1370,159 @@ INTENTS = {
 }
 
 
+NOT_YET = "The group has not decided this yet. Should it be done?"  # "Do you agree with it?" could also mean agreeing that it is not decided
+ASKS = {"agreed": "Do you agree?", "disputed": NOT_YET, "open": NOT_YET}
+
+
+def question(p: dict, lang: str) -> str:
+    """A decision as it is read out to one person before they answer it."""
+    title = translate_many([p["title"]], lang).get(p["title"], p["title"]) if lang != "en-IN" else p["title"]
+    return f"{title.rstrip(' .।')}. {phrases(lang).get(ASKS[p['status']]) or ASKS[p['status']]}"
+
+
+def answer_in_english(text: str, lang: str, about: str) -> str:
+    """What somebody answered, for those who read the register in English. A translator that sees only the answer turned the Tamil for
+    "I do not agree" into "I'm not allowed to", so this one also knows what was asked. People do not always answer in the language of
+    their letter: someone who gets English letters may type Tamil when it matters, so the letters they used decide."""
+    if not _wordy(text) or lang == "en-IN" and not foreign(text, lang):
+        return text
+    own = lang != "en-IN" and in_script(text, lang, 1)
+    try:
+        got = _text(sarvam.chat_json(DATA_RULE + f"""You translate one spoken answer from {config.LANGS[lang][0] if own else "an Indian language"} into plain English. It may mix in words of other languages.
+Say exactly what the person said, in the first person and just as firmly: a yes stays a yes, a no stays a no, a question stays a question, and a condition stays.
+Having or not having approval or consent means that they agree or do not agree: write "I agree" or "I do not agree".
+Add nothing from the matter they were asked about. If they talk about something else, translate that.""", f"They were asked about: {about}\n\nTheir answer: {text}", '{"english": ""}'), "english")
+    except SarvamError:
+        got = ""
+    ok = got and numbers(got) <= numbers(text) | counted(got) and (not days(text) or days(got) <= days(text)) and in_script(got.replace("₹", ""), "en-IN", 1)
+    return got if ok else sarvam.translate(text, "en-IN", lang if own else "auto")
+
+
 def read_reply(kind: str, about: str, english: str) -> tuple[str, float]:
     a = sarvam.decide(f"{'Job given to this person' if kind == 'promise' else 'Decision at the meeting'}: {about}\nTheir reply: {english}",
                       {"intent": {"type": "choice", "instructions": "What does the reply mean?", "criteria": INTENTS[kind]}})["intent"]
     return a["choice"], round(a["probabilities"][a["choice"]], 3)
+
+
+def grasped(p: dict, english: str) -> float:
+    """How surely someone who said yes knows what they said yes to, from the way they put it themselves."""
+    outcome = {"agreed": "the group agreed to it", "disputed": "people objected, so it is not settled", "open": "it was put off, so it is not settled",
+               "lost": "one person or more did not understand it, so it is not settled"}[stands(p)]
+    return sarvam.decide(f"Decision at a community meeting: {p['title']}. {p['detail']}\nHow it ended: {outcome}\nA member was asked to say in their own words what they said yes to. They said: {english}", {
+        "grasp": {"type": "noul", "instructions": "Do their words show that they know what the decision is about?", "criteria": {
+            "true": "They name the same matter in their own way. It can be short, leave out details or have clumsy grammar",
+            "false": "They name another matter, get the amount or the outcome wrong, or say nothing that shows what it was about, such as only repeating yes"}}})["grasp"]["noul"]
+
+
+# ---------------------------------------------------------------- the whole transcript, in the reader's language
+MEANS = """These lines are from the transcript of a community meeting in India. People mix several languages in one sentence, and some speak a language they are still learning.
+For each line, write what the person meant in simple, natural everyday {lang}, in {own} letters only, for a neighbour who knows no other language.
+Translate every part of the line, also when half of it is already in {lang}. Say it as a person would say it aloud, not word by word.
+Never change what was meant, how sure they were, or who does what, and never add or explain anything. Keep names and amounts, with the digits 0 to 9 and ₹.
+Keep every sentence of the line, above all the last one, where people often say yes or no.
+In a meeting, हिसाब and ಲೆಕ್ಕ are the accounts, the record of money spent. An amount that is "ज्यादा हो गया" is too much: the speaker objects to it. If a line makes no sense, give an empty string for it."""
+
+
+mark = lambda t: "\u2009" + t  # so that a line never shares an entry with the same words in the record, which are translated as a heading
+_ours: dict[str, dict[str, str]] = {}
+
+
+def known(lines: list[str], lang: str) -> dict[str, str]:
+    """What is already worked out about these lines. The two examples come with theirs (sample/meanings.json), so a visitor never waits for them."""
+    f = config.SAMPLE / "meanings.json"
+    if not _ours and f.exists():
+        _ours.update(json.loads(f.read_text(encoding="utf-8")))
+    ours, out = _ours.get(lang, {}), {}
+    for i in range(0, len(lines), 400):
+        part = [mark(t) for t in lines[i:i + 400]]
+        out |= {r["source"]: r["text"] for r in store.rows(f"SELECT source,text FROM translations WHERE lang=? AND source IN ({','.join('?' * len(part))})", lang, *part)}
+    return {mark(t): ours[t] for t in lines if t in ours} | out
+
+
+def foreign(text: str, lang: str) -> bool:
+    """Whether someone who reads only this language would be stuck: a letter from another script, or mostly English."""
+    letters = [c for c in text if c.isalpha()]
+    latin, home = sum(c.isascii() for c in letters), unicodedata.name(config.LANGS[lang][1][0]).split(" ")[0]
+    if lang == "en-IN":
+        return latin < len(letters)
+    return latin * 2 > len(letters) or any(not c.isascii() and unicodedata.name(c, "").split(" ")[0] != home for c in letters)
+
+
+END = r"(?<=[.।॥?!۔؟])\s+"  # where one sentence stops and the next begins
+
+
+def _sounds(text: str) -> str:
+    """The consonants of a text in plain letters, whatever script it is written in."""
+    heard = "".join(c.upper() if c.isascii() else (unicodedata.name(c, "").partition("LETTER ")[2].split(" ") or [""])[0] for c in unicodedata.normalize("NFD", text) if c.isalpha())
+    for a, b in (("CH", "C"), ("SH", "S"), ("PH", "F"), ("W", "V"), ("Z", "J")):
+        heard = heard.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", re.sub("[^BCDFGJKLMNPRSTVY]", "", heard))
+
+
+def _echo(text: str, line: str) -> bool:
+    """Only the sounds of the line again, perhaps spelled in other letters: "rent is already high" written in Assamese letters helps nobody."""
+    a, b = _sounds(line), _sounds(text)
+    return len(a) > 5 and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() > 0.75
+
+
+def _means(text: str, line: str, lang: str) -> bool:
+    """Whether this can stand as the meaning of a line: in the reader's script, no new amount, and no sentence lost, because the lost one can be the one that says no."""
+    return bool(text) and not foreign(text, lang) and numbers(text) <= numbers(line) | counted(line) and (not days(line) or days(text) <= days(line)) and len(re.split(END, text)) >= len(re.split(END, line))
+
+
+def means(lines: list[str], lang: str) -> list[str]:
+    """What lines of a transcript mean. Every language goes by way of English: read straight from Kannada into Marathi, "I do not agree" once became
+    "I do not know". A line that stays unclear has no meaning shown, which is better than a wrong one. Kept, so that each is worked out once."""
+    have, trouble = known(lines, lang), []
+    todo = {t: t for t in lines if mark(t) not in have}
+    near = {t for t in todo if not foreign(t, lang)}  # in the reader's own script, so it may be their language or a neighbour's
+    if lang == "en-IN":
+        have |= {mark(t): t for t in near}
+    elif far := [t for t in todo if t not in near]:
+        todo |= dict(zip(far, means(far, "en-IN")))
+
+    def ask(some: list[str], heat: float) -> list[str]:
+        try:
+            got = sarvam.chat_json(MEANS.format(lang=config.LANGS[lang][0], own=config.LANGS[lang][1]), json.dumps({str(n): t for n, t in enumerate(some, 1)}, ensure_ascii=False),
+                                   json.dumps({str(n): "" for n in range(1, len(some) + 1)}), heat)
+        except SarvamError as e:
+            trouble.append(e)
+            return [""] * len(some)
+        return [_text(got, str(n)).translate(_DIGITS) for n in range(1, len(some) + 1)]
+
+    def fits(t: str, text: str) -> bool:
+        mixed = lang == "en-IN" and re.search("[A-Za-z]", t)  # partly English already, so it is bound to sound alike
+        return _means(text, todo[t], lang) and (bool(mixed) or not _echo(text, todo[t]))
+
+    def alone(t: str) -> str:
+        """One sentence at a time, so that none can be dropped, and then the plain translator, from English only."""
+        parts = re.split(END, todo[t])
+        text = " ".join(x if any(c.isalpha() for c in y) else y for x, y in zip(ask(parts, 0.1), parts))
+        if not fits(t, text) and lang != "en-IN":
+            try:
+                text = sarvam.translate(todo[t], lang)
+            except SarvamError as e:
+                trouble.append(e)
+        return text if fits(t, text) else ""
+
+    def keep(got: list[tuple[str, str]]) -> None:
+        for t, text in got:
+            have[mark(t)] = text
+            store.run("INSERT OR REPLACE INTO translations VALUES(?,?,?)", lang, mark(t), text)
+
+    left = lambda: [t for t in todo if mark(t) not in have]
+    for heat, size in ((0.1, 20), (0.4, 8)):
+        some = [t for t in left() if todo[t]]
+        parts = [some[i:i + size] for i in range(0, len(some), size)]
+        for part, texts in zip(parts, list(calls.map(lambda p: ask([todo[t] for t in p], heat), parts))):
+            keep([(t, x) for t, x in zip(part, texts) if fits(t, x)])
+        if not trouble:
+            keep([(t, "") for t in left() if t in near])  # said back as it was: nothing to explain
+    last = [t for t in left() if todo[t]]
+    keep([(t, x) for t, x in zip(last, list(calls.map(alone, last))) if x or not trouble])
+    if trouble and len(left()) == len(todo) and todo:
+        raise trouble[-1]  # nothing worked at all, so the reader is told why
+    return [have.get(mark(t), "") for t in lines]
 
 
 # ---------------------------------------------------------------- photographed registers

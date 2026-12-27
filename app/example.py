@@ -1,8 +1,9 @@
-"""The example society, and `python -m app.example` to rebuild it with real Sarvam output.
+"""The two examples, a housing society and a ward meeting, and `python -m app.example` to rebuild them with real Sarvam output.
 
 Until that command has been run, the example is the hand-written record in sample/script.json: it has no audio, and
 the page says so. Running it voices the script with Bulbul, puts the audio through the same pipeline as any upload,
-prints what came out against what should have, and saves the result in sample/ for the site to show.
+prints what came out against what should have, and saves the result in sample/ for the site to show. `python -m app.example ward`
+does the same for the ward meeting, where people slip between languages, try one they are still learning, and talk on the side.
 """
 import json
 import shutil
@@ -13,29 +14,42 @@ from pathlib import Path
 
 from . import audio, config, pipeline, store
 
-SCRIPT = json.loads((config.SAMPLE / "script.json").read_text(encoding="utf-8"))
-RESULT = config.SAMPLE / "example.json"
+class Show:
+    """One example: what everyone says, and what Faisla made of it."""
+    def __init__(self, name: str):
+        self.name, self.dir = name, config.ROOT / name  # the name is also how a meeting or a letter says where its sound is
+        self.script = json.loads((self.dir / "script.json").read_text(encoding="utf-8"))
+        self.sound, self.result, self.answers, self.true = (self.dir / f for f in ("meeting.mp3", "example.json", "answers.json", "true.json"))
 
 
-def create() -> str:
+SHOWS = {"society": Show("sample"), "ward": Show("sample/ward")}
+SCRIPT, RESULT, ANSWERS = SHOWS["society"].script, SHOWS["society"].result, SHOWS["society"].answers
+
+
+def create(which: str = "society") -> str:
     """Give this visitor their own copy, so they can tick things off without changing anyone else's."""
-    d = json.loads(RESULT.read_text(encoding="utf-8")) if RESULT.exists() and (config.SAMPLE / "meeting.mp3").exists() else _by_hand()
+    x = SHOWS[which]
+    SCRIPT, ANSWERS = x.script, x.answers
+    d = json.loads(x.result.read_text(encoding="utf-8")) if x.result.exists() and x.sound.exists() else _by_hand(SCRIPT)
     t, now = store.token(), time.time()
     gid = store.insert("groups", token=t, name=SCRIPT["group"]["name"], lang=SCRIPT["group"]["lang"], example=1 if d["audio"] else 2, created=now)
     who = [store.insert("members", group_id=gid, token=store.token(), name=x["name"], lang=x["lang"], about=x["about"]) for x in SCRIPT["members"]]
-    old, promises = SCRIPT["earlier"], {}
-    page = [{"v": "page", "s": 0, "e": 0, "t": l} for l in old["lines"]]
-    m0 = store.insert("meetings", group_id=gid, title=old["title"], held_on=old["held_on"], source="page", status="ready",
-                      lines=json.dumps(page, ensure_ascii=False), created=now)
-    state = {u["earlier"]: u["state"] for u in d["updates"]}
-    for i, p in enumerate(old["promises"]):
-        promises[i] = store.insert("promises", group_id=gid, meeting_id=m0, member_id=who[p["member"]], task=p["task"],
-                                   status=state.get(i, "pending"), first=p["first"], last=p["last"])
+    old, promises = SCRIPT.get("earlier"), {}
+    if old:
+        page = [{"v": "page", "s": 0, "e": 0, "t": l} for l in old["lines"]]
+        m0 = store.insert("meetings", group_id=gid, title=old["title"], held_on=old["held_on"], source="page", status="ready",
+                          lines=json.dumps(page, ensure_ascii=False), created=now)
+        state = {u["earlier"]: u["state"] for u in d["updates"]}
+        for i, p in enumerate(old["promises"]):
+            promises[i] = store.insert("promises", group_id=gid, meeting_id=m0, member_id=who[p["member"]], task=p["task"],
+                                       status=state.get(i, "pending"), first=p["first"], last=p["last"])
     m1 = store.insert("meetings", group_id=gid, title=SCRIPT["title"], held_on=SCRIPT["held_on"], status="ready", created=now,
-                      audio="sample" if d["audio"] else None, seconds=d["seconds"], lines=json.dumps(d["lines"], ensure_ascii=False),
+                      audio=x.name if d["audio"] else None, seconds=d["seconds"], lines=json.dumps(d["lines"], ensure_ascii=False),
                       voices=json.dumps({v: who[i] if i is not None else None for v, i in d["voices"].items()}))
-    for p in d["points"]:
-        store.insert("points", meeting_id=m1, **p)
+    points = [store.insert("points", meeting_id=m1, **p) for p in d["points"]]
+    for a in json.loads(ANSWERS.read_text(encoding="utf-8")) if d["audio"] and ANSWERS.exists() else []:
+        store.insert("replies", member_id=who[a["member"]], point_id=points[a["point"]], text=a["text"], english=a["english"], intent=a["intent"], sure=a["sure"],
+                     settled=1, created=now, shape=json.dumps(a["shape"]), voice=(x.dir / a["audio"]).read_bytes())
     for p in d["promises"]:
         p = dict(p)
         i = p.pop("member")
@@ -64,7 +78,7 @@ def clean_old() -> None:
     store.run("DELETE FROM groups WHERE example>0 AND created<?", time.time() - 3 * 86400)
 
 
-def _by_hand() -> dict:
+def _by_hand(SCRIPT: dict) -> dict:
     lines, at = [], 0.0
     for who, _, text, *_ in SCRIPT["lines"]:
         end = at + max(1.2, len(text) / 14)
@@ -76,44 +90,96 @@ def _by_hand() -> dict:
 
 
 # ---------------------------------------------------------------- python -m app.example
-def record(out: Path) -> None:
-    """Voice the script and mix it, letting one person talk over another where the script says so."""
-    tmp = Path(tempfile.mkdtemp())
+def record(x: Show) -> None:
+    """Voice the script and mix it. One person can talk over another, and two can talk between themselves, more quietly, while the
+    meeting goes on: {"side": seconds after the line before it began}."""
+    tmp, script = Path(tempfile.mkdtemp()), x.script
     try:
-        args, delays, at = [], [], 0.0
-        for i, (who, lang, text, *mark) in enumerate(SCRIPT["lines"]):
+        args, mix, true, at, start = [], [], [], 0.0, 0.0
+        for i, (who, lang, text, *mark) in enumerate(script["lines"]):
             f = tmp / f"{i}.mp3"
-            f.write_bytes(pipeline.sarvam.speak(text, lang, SCRIPT["members"][who]["voice"]))
-            if mark:
+            f.write_bytes(pipeline.sarvam.speak(text, lang, script["members"][who]["voice"]))
+            long, side = audio.seconds(f), mark[0].get("side") if mark and isinstance(mark[0], dict) else None
+            if mark and side is None:
                 at = max(0.0, at - 1.6)
+            s = at if side is None else start + side
             args += ["-i", str(f)]
-            delays.append(f"[{i}:a]aresample=24000,adelay={int(at * 1000)}:all=1[a{i}]")
-            at += audio.seconds(f) + 0.45
-            print(f"  voiced line {i + 1} of {len(SCRIPT['lines'])}")
-        n = len(delays)
-        mix = ";".join(delays) + ";" + "".join(f"[a{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0[out]"
-        audio._ff(*args, "-filter_complex", mix, "-map", "[out]", "-ac", "1", "-b:a", "96k", str(out))
+            mix.append(f"[{i}:a]aresample=24000,volume={1 if side is None else 0.5},adelay={int(s * 1000)}:all=1[a{i}]")
+            true.append([round(s, 2), round(s + long, 2), who])
+            if side is None:
+                start, at = at, at + long + 0.45
+            else:
+                at = max(at, s + long * 0.6)
+            print(f"  voiced line {i + 1} of {len(script['lines'])}")
+        n = len(mix)
+        audio._ff(*args, "-filter_complex", ";".join(mix) + ";" + "".join(f"[a{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0[out]",
+                  "-map", "[out]", "-ac", "1", "-b:a", "96k", str(x.sound))
+        x.true.write_text(json.dumps(true), encoding="utf-8")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def moments(x: Show) -> None:
+    """The stretches of the recording that the front page plays."""
+    true = json.loads(x.true.read_text(encoding="utf-8")) if x.true.exists() else []
+    for n, (a, b) in enumerate(x.script.get("moments", [])):
+        audio.clip(x.sound, true[a][0], true[b][1], x.dir / f"moment-{n}.mp3")
+
+
+def _named(x: Show, lines: list[dict]) -> dict[str, int]:
+    """Whose voice is whose, by who was really speaking at the time. In a real meeting the organiser listens and says so."""
+    true, out = json.loads(x.true.read_text(encoding="utf-8")), {}
+    for v in {l["v"] for l in lines if l["v"]}:
+        heard = {}
+        for l in lines:
+            for s, e, who in true if l["v"] == v else []:
+                heard[who] = heard.get(who, 0) + max(0, min(e, l["e"]) - max(s, l["s"]))
+        out[v] = max(heard, key=heard.get)
+    return out
+
+
+def answers(x: Show) -> None:
+    """The neighbours' spoken answers to the decisions. Bulbul speaks the script, then each one is heard and understood like any real answer."""
+    d, people, out = json.loads(x.result.read_text(encoding="utf-8")), x.script["members"], []
+    for n, (who, about, text) in enumerate(x.script["answers"]):
+        lang, f = people[who]["lang"], x.dir / f"answer-{n}.mp3"
+        at = next(i for i, p in enumerate(d["points"]) if about in p["title"].lower())
+        raw = Path(tempfile.mkdtemp()) / "said.mp3"
+        raw.write_bytes(pipeline.sarvam.speak(text, lang, people[who]["voice"]))
+        audio.normalise(raw, f)
+        shutil.rmtree(raw.parent, ignore_errors=True)
+        heard, _ = pipeline.sarvam.dictate(f, lang, [p["name"] for p in people], "Someone is answering a decision made at their community meeting.")
+        english = pipeline.answer_in_english(heard, lang, d["points"][at]["title"])
+        intent, sure = pipeline.read_reply("point", d["points"][at]["title"], english)
+        print(f"  {people[who]['name']} on {about}: {heard} -> {intent} {sure}")
+        if sure < 0.7 or intent == "other":
+            raise SystemExit("This answer was not clear enough to keep. Run it again.")
+        out.append({"member": who, "point": at, "text": heard, "english": english, "intent": intent, "sure": sure, "shape": audio.shape(f), "audio": f.name})
+    x.answers.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def main() -> int:
     if not pipeline.sarvam.ready:
         print("Add SARVAM_API_KEY to .env first.")
         return 1
+    x = SHOWS["ward" if "ward" in sys.argv else "society"]
+    SCRIPT = x.script
+    if "--answers" in sys.argv:
+        answers(x)
+        return 0
     store.init()
-    if not (config.SAMPLE / "meeting.mp3").exists() or "--record" in sys.argv:
+    if not x.sound.exists() or "--record" in sys.argv:
         print("Recording the scripted meeting with Bulbul...")
-        record(config.SAMPLE / "meeting.mp3")
+        record(x)
     people = SCRIPT["members"]
     gid = store.insert("groups", token=store.token(), name="example build", lang="hi-IN", created=time.time())
     who = [store.insert("members", group_id=gid, token=store.token(), name=x["name"], lang=x["lang"], about=x["about"]) for x in people]
     try:
-        old = SCRIPT["earlier"]
+        old = SCRIPT.get("earlier") or {"title": "", "held_on": SCRIPT["held_on"], "promises": []}
         m0 = store.insert("meetings", group_id=gid, title=old["title"], held_on=old["held_on"], source="page", status="ready", created=time.time())
         early = [store.insert("promises", group_id=gid, meeting_id=m0, member_id=who[p["member"]], task=p["task"], first=1, last=1) for p in old["promises"]]
         name = f"meeting-{store.token()}.mp3"
-        secs = audio.normalise(config.SAMPLE / "meeting.mp3", config.DATA / name)
+        secs = audio.normalise(x.sound, config.DATA / name)
         mid = store.insert("meetings", group_id=gid, title=SCRIPT["title"], held_on=SCRIPT["held_on"], status="transcribing", audio=name,
                            seconds=secs, num_speakers=len(people), created=time.time())
         print(f"Transcribing {secs:.0f} seconds with Saaras...")
@@ -121,6 +187,10 @@ def main() -> int:
         m = _ok(mid)
         guess = {v: people[who.index(i)]["name"] if i else "not matched" for v, i in json.loads(m["voices"]).items()}
         print("Voices matched:", guess)
+        if x.true.exists():
+            named = _named(x, json.loads(m["lines"]))
+            print("Voices named by the organiser:", {v: people[i]["name"] for v, i in named.items()})
+            store.update("meetings", mid, voices=json.dumps({v: who[i] for v, i in named.items()}))
         store.update("meetings", mid, status="analysing")
         pipeline._run(mid)
         _ok(mid)
@@ -130,11 +200,13 @@ def main() -> int:
         store.update("meetings", mid, status="publishing")
         pipeline._run(mid)
         m = _ok(mid)
-        _compare(mid, early)
+        _compare(mid, early, SCRIPT["expected"])
         if not store.one("SELECT 1 FROM points WHERE meeting_id=?", mid):
             print("\nNothing was found, so sample/ was left as it was. Run this again.")
             return 1
-        _save(m, who, early)
+        _save(x, m, who, early)
+        moments(x)
+        answers(x)
         print("\nSaved to sample/. Restart the app to see it.")
     finally:
         for m in store.rows("SELECT * FROM meetings WHERE group_id=?", gid):
@@ -152,24 +224,24 @@ def _ok(mid: int) -> dict:
     return m
 
 
-def _save(m: dict, who: list[int], early: list[int]) -> None:
+def _save(x: Show, m: dict, who: list[int], early: list[int]) -> None:
     idx = lambda i: who.index(i) if i in who else None
     briefs = []
     for b in store.rows("SELECT * FROM briefs WHERE meeting_id=? AND member_id IS NOT NULL", m["id"]):
         i = idx(b["member_id"])
         if b["audio"]:
-            shutil.copy(config.DATA / b["audio"], config.SAMPLE / f"brief-{i}.mp3")
-        briefs.append({"member": i, "text": b["text"], "english": b["english"], "audio": f"sample/brief-{i}.mp3" if b["audio"] else None})
+            shutil.copy(config.DATA / b["audio"], x.dir / f"brief-{i}.mp3")
+        briefs.append({"member": i, "text": b["text"], "english": b["english"], "audio": f"{x.name}/brief-{i}.mp3" if b["audio"] else None})
     texts = pipeline.record_texts(m["group_id"])
     keep = lambda r, *drop: {k: v for k, v in r.items() if k not in ("id", "meeting_id", "group_id", *drop)}
-    RESULT.write_text(json.dumps({
+    x.result.write_text(json.dumps({
         "audio": True, "seconds": m["seconds"], "lines": json.loads(m["lines"]),
         "voices": {v: idx(i) for v, i in json.loads(m["voices"]).items()},
         "points": [keep(p) for p in store.rows("SELECT * FROM points WHERE meeting_id=?", m["id"])],
         "promises": [{"member": idx(p["member_id"]), **keep(p, "member_id")} for p in store.rows("SELECT * FROM promises WHERE meeting_id=?", m["id"])],
         "updates": [{"earlier": early.index(u["promise_id"]), "state": u["state"], "first": u["first"], "last": u["last"]}
                     for u in store.rows("SELECT * FROM updates WHERE meeting_id=?", m["id"])],
-        "briefs": briefs, "summaries": summaries(m), "translations": {x["lang"]: pipeline.cached(texts, x["lang"]) for x in SCRIPT["members"] if x["lang"] != "en-IN"},
+        "briefs": briefs, "summaries": summaries(m), "translations": {x["lang"]: pipeline.cached(texts, x["lang"]) for x in x.script["members"] if x["lang"] != "en-IN"},
     }, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -178,8 +250,7 @@ def summaries(m: dict) -> dict[str, str]:
     return dict(zip(config.LANGS, pipeline.calls.map(lambda l: pipeline.write_summary(m, l), config.LANGS)))
 
 
-def _compare(mid: int, early: list[int]) -> None:
-    want = SCRIPT["expected"]
+def _compare(mid: int, early: list[int], want: dict) -> None:
     print("\nWhat should have come out:")
     for t, s in want["points"]:
         print(f"  [{s}] {t}")

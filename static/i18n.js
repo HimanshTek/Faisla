@@ -9,6 +9,7 @@ export const t = (s, vars) => (dict[s] || s).replaceAll("Faisla", brand()).repla
 export const w = (s) => s;
 
 export async function setLang(code) {
+  if (code === ui && (code === "en-IN" || Object.keys(dict).length)) return;
   if (code !== "en-IN") {
     const r = await fetch(`/static/words/${code}.json`).catch(() => null);
     dict = r?.ok ? await r.json() : {};
@@ -16,6 +17,12 @@ export async function setLang(code) {
   ui = code;
   document.documentElement.lang = code.split("-")[0];
   document.documentElement.dir = code === "ur-IN" ? "rtl" : "ltr";
+}
+
+/** One message in somebody else's language, for the organiser to send them. */
+export async function sayIn(code, lines, vars) {
+  const r = code === "en-IN" ? null : await fetch(`/static/words/${code}.json`).catch(() => null), own = r?.ok ? await r.json().catch(() => ({})) : {};
+  return lines.map((s) => (own[s] || s).replaceAll("Faisla", BRAND[code] || "Faisla").replace(/\{(\w+)\}/g, (all, k) => vars?.[k] ?? all));
 }
 
 /** A few words in the visitor's own language, on a page that is written in somebody else's. */

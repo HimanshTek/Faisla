@@ -1,0 +1,226 @@
+{
+ "group": {
+  "name": "Lake Road ward",
+  "lang": "kn-IN"
+ },
+ "title": "December ward meeting",
+ "held_on": "2026-12-13",
+ "members": [
+  {
+   "name": "Savitri Hegde",
+   "lang": "kn-IN",
+   "about": "Runs the ward meeting",
+   "voice": "chaitra_kn_conversation"
+  },
+  {
+   "name": "Murugan Selvam",
+   "lang": "ta-IN",
+   "about": "Tea stall by the lake",
+   "voice": "ilango_ta_customer"
+  },
+  {
+   "name": "Selvi Raja",
+   "lang": "ta-IN",
+   "about": "Sells vegetables from a cart",
+   "voice": "thenmozhi_ta_customer"
+  },
+  {
+   "name": "Irfan Ansari",
+   "lang": "hi-IN",
+   "about": "Delivery rider, moved here last year",
+   "voice": "kabir_hi_conversational"
+  },
+  {
+   "name": "Ravi Shetty",
+   "lang": "en-IN",
+   "about": "Lives opposite the bus stop",
+   "voice": "deven_en_conversation"
+  }
+ ],
+ "lines": [
+  [
+   0,
+   "kn-IN",
+   "ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ, ನಾನು ಸಾವಿತ್ರಿ. ಇವತ್ತು ಎರಡು ವಿಷಯ ಇದೆ, drain cleaning ಮತ್ತು street light."
+  ],
+  [
+   4,
+   "en-IN",
+   "Ravi here. The drain near the lake is blocked again. Dirty water is coming on the road."
+  ],
+  [
+   0,
+   "kn-IN",
+   "ಪ್ರತಿ ಮನೆಯಿಂದ ತಿಂಗಳಿಗೆ 100 ರೂಪಾಯಿ ತಗೊಂಡು, private ಅವರಿಂದ clean ಮಾಡಿಸೋಣ ಅಂತ ನನ್ನ ಅಭಿಪ್ರಾಯ."
+  ],
+  [
+   4,
+   "en-IN",
+   "Hundred rupees is fine for me. The private company did good work in the next ward, they came every week, and there was no smell even in the rains. We can start from January itself."
+  ],
+  [
+   2,
+   "ta-IN",
+   "என்ன சொல்றாங்க முருகன்? நூறு ரூபாயா?",
+   {
+    "side": 0.8
+   }
+  ],
+  [
+   1,
+   "ta-IN",
+   "ஆமா செல்வி, மாசா மாசம் நூறு ரூபாய். போன தடவையும் குடுத்தோம், ஒண்ணும் நடக்கல.",
+   {
+    "side": 3.6
+   }
+  ],
+  [
+   2,
+   "ta-IN",
+   "என்னால முடியாது. நீயே சொல்லு அவங்ககிட்ட.",
+   {
+    "side": 9.0
+   }
+  ],
+  [
+   0,
+   "kn-IN",
+   "ಹಾಗಾದ್ರೆ ಜನವರಿಯಿಂದ start ಮಾಡೋಣ. ಎಲ್ಲರೂ ok ನಾ?"
+  ],
+  [
+   3,
+   "hi-IN",
+   "हाँ madam, okay. नानु पैसा कोड्तीनि... लेकिन महीने के end में, salary के बाद."
+  ],
+  [
+   1,
+   "ta-IN",
+   "Madam, one minute. Hundred rupees... last time also we gave, but வேலை நடக்கல, work not happen. First you do cleaning, அப்புறம் money. Now I am not okay."
+  ],
+  [
+   0,
+   "kn-IN",
+   "ಸರಿ ಮುರುಗನ್, ಅರ್ಥ ಆಯ್ತು. ಈ 100 ರೂಪಾಯಿ ಇವತ್ತು final ಮಾಡಲ್ಲ. ಮುಂದಿನ meeting ನಲ್ಲಿ ಹಳೆ ಲೆಕ್ಕ ತೋರಿಸ್ತೀನಿ."
+  ],
+  [
+   3,
+   "hi-IN",
+   "Madam, street light बग्गे... वो bus stop के पास light नहीं है. रात को ladies को डर लगता है."
+  ],
+  [
+   4,
+   "en-IN",
+   "Yes, two poles near the bus stop are dead since Diwali. We should give a written complaint to the ward office, with the pole numbers and photos, otherwise they will just say come next week."
+  ],
+  [
+   2,
+   "ta-IN",
+   "மணி என்ன ஆச்சு? பஸ் போயிடும்.",
+   {
+    "side": 1.5
+   }
+  ],
+  [
+   1,
+   "ta-IN",
+   "இன்னும் பத்து நிமிஷம் இரு, சேர்ந்தே போகலாம்.",
+   {
+    "side": 4.2
+   }
+  ],
+  [
+   0,
+   "kn-IN",
+   "ಸರಿ, ಎರಡು light ಗೆ ward office ಗೆ complaint ಕೊಡೋಣ. ಎಲ್ಲರಿಗೂ ಒಪ್ಪಿಗೆನಾ?"
+  ],
+  [
+   1,
+   "ta-IN",
+   "Yes yes, light very important. Night time கடை மூடிட்டு போகும்போது full dark."
+  ],
+  [
+   3,
+   "hi-IN",
+   "हौदु madam, okay."
+  ],
+  [
+   4,
+   "en-IN",
+   "Okay, agreed."
+  ],
+  [
+   1,
+   "ta-IN",
+   "Photo I will take madam. நாளைக்கே photo எடுத்து, complaint நானே குடுத்துடறேன். Tomorrow itself."
+  ],
+  [
+   0,
+   "kn-IN",
+   "Thank you ಮುರುಗನ್. ಎಲ್ಲರಿಗೂ ಧನ್ಯವಾದ."
+  ]
+ ],
+ "expected": {
+  "points": [
+   [
+    "₹100 a month from each house for drain cleaning",
+    "disputed"
+   ],
+   [
+    "Complain to the ward office about two dead street lights",
+    "agreed"
+   ]
+  ],
+  "promises": [
+   [
+    "Savitri Hegde",
+    "show the old accounts"
+   ],
+   [
+    "Murugan Selvam",
+    "photo and complaint, tomorrow"
+   ]
+  ],
+  "carried": []
+ },
+ "answers": [
+  [
+   2,
+   "drain",
+   "இல்ல, எனக்கு ஒப்புதல் இல்ல. என்னால மாசம் நூறு ரூபாய் குடுக்க முடியாது."
+  ],
+  [
+   3,
+   "drain",
+   "हाँ, मुझे मंज़ूर है। मैं सौ रुपये दे दूँगा, लेकिन महीने के आख़िर में, salary के बाद।"
+  ],
+  [
+   1,
+   "drain",
+   "இல்ல, ஒப்புக்க மாட்டேன். முதல்ல clean பண்ணட்டும், அப்புறம் பணம் தரேன்."
+  ],
+  [
+   4,
+   "light",
+   "Yes, I agree. Please send the complaint this week."
+  ],
+  [
+   0,
+   "light",
+   "ಹೌದು, ನನಗೆ ಒಪ್ಪಿಗೆ ಇದೆ."
+  ]
+ ],
+ "moments": [
+  [
+   9,
+   10
+  ],
+  [
+   8,
+   8
+  ],
+  [
+   3,
+   6
+  ]
+ ]
+}

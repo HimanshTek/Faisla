@@ -15,7 +15,7 @@ from tests import fake_sarvam as fake
 TMP = Path(tempfile.mkdtemp())
 BASE = fake.serve()
 os.environ |= {"VOICE_AGENT_ORG": "org1", "VOICE_AGENT_WORKSPACE": "space1", "VOICE_AGENT_APP": "agent1", "VOICE_AGENT_URL": BASE + "/api/app-runtime", "TALKS_PER_DAY": "2",
-               "SARVAM_API_KEY": "test-key", "SARVAM_BASE_URL": BASE, "FAISLA_DATA": str(TMP), "POLL_SECONDS": "0.05", "SARVAM_RATE": "1000",
+               "SARVAM_API_KEY": "test-key", "SARVAM_BASE_URL": BASE, "SARVAM_AGENTS_URL": BASE, "PLANS_PER_DAY": "50", "FAISLA_DATA": str(TMP), "POLL_SECONDS": "0.05", "SARVAM_RATE": "1000",
                "MAX_MINUTES": "4", "MEETINGS_PER_DAY": "500", "VOICE_REPLIES_PER_DAY": "500"}
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -57,7 +57,7 @@ class Base(unittest.TestCase):
             self.ok(self.c.delete("/api/g/" + g["token"]))
         left = [f.name for f in TMP.iterdir() if f.suffix == ".mp3" and f.name != "long.mp3" or f.name.startswith("up-")]
         self.assertEqual(left, [])
-        for t in ("groups", "members", "meetings", "points", "promises", "updates", "briefs", "summaries", "replies", "vectors", "messages", "spoken", "changes"):
+        for t in ("groups", "members", "meetings", "points", "promises", "updates", "briefs", "summaries", "replies", "asked", "vectors", "messages", "spoken", "changes", "plans"):
             self.assertEqual(store.one(f"SELECT count(*) n FROM {t}")["n"], 0, t)
 
     def ok(self, r, code=200):
@@ -158,10 +158,123 @@ class Journey(Base):
             r = self.ok(self.c.post(suresh + "/reply", data={"kind": "point", "item": pid}, files={"file": ("r", f, "audio/webm")}))
         self.assertFalse(r["settled"])
         first = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]
-        self.assertEqual(first()["objections"], [])
+        self.assertEqual(first()["signs"], [])
         self.ok(self.c.post(f"{suresh}/reply/{r['id']}/confirm", json={"intent": "disagree"}))
-        self.assertEqual(first()["objections"][0]["name"], "Suresh Gowda")
+        self.assertEqual((first()["signs"][0]["name"], first()["signs"][0]["intent"]), ("Suresh Gowda", "disagree"))
         self.assertEqual(first()["status"], "agreed")
+
+    def test_an_answer_is_signed_with_the_voice(self):
+        mid, m = self.to_ready()
+        suresh, farida, pid = "/api/m/" + self.who("Suresh")["token"], "/api/m/" + self.who("Farida")["token"], m["points"][0]["id"]
+        point = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]
+        mine = lambda link: next(p for x in self.ok(self.c.get(link))["meetings"] for p in x["points"] if p["id"] == pid)
+        def say(link, intent):
+            fake.state["say"]["intent"] = {"choice": intent, "probabilities": {k: .91 if k == intent else .03 for k in ("accept", "disagree", "question", "other")}}
+            with open(REC, "rb") as f:
+                return self.ok(self.c.post(link + "/reply", data={"kind": "point", "item": pid}, files={"file": ("r", f, "audio/webm")}))["id"]
+        everyone = len(self.ok(self.c.get(self.g))["members"])
+        self.assertEqual((point()["tally"], mine(suresh)["mine"]), ({"yes": 0, "no": 0, "ask": 0, "left": everyone}, None))
+        rid = say(suresh, "accept")
+        s = point()["signs"][0]
+        self.assertEqual((s["name"], s["intent"], s["voice"], s["old"]), ("Suresh Gowda", "accept", True, False))
+        self.assertTrue(10 < len(s["shape"]) <= 72 and max(s["shape"]) == 99 and min(s["shape"]) >= 0)
+        # The organiser can hear it, and so can the person who said it. Nobody else can.
+        whole = self.c.get(f"{self.g}/sign/{rid}.mp3")
+        self.assertEqual((whole.status_code, whole.headers["content-type"]), (200, "audio/mpeg"))
+        self.assertEqual(self.c.get(f"{suresh}/sign/{rid}.mp3").content, whole.content)
+        self.assertEqual(self.c.get(f"{farida}/sign/{rid}.mp3").status_code, 404)
+        self.assertNotIn("signs", mine(farida))
+        piece = self.c.get(f"{self.g}/sign/{rid}.mp3", headers={"Range": "bytes=0-1"})
+        self.assertEqual((piece.status_code, piece.content, piece.headers["content-range"]), (206, whole.content[:2], f"bytes 0-1/{len(whole.content)}"))
+        self.assertEqual(self.c.get(f"{self.g}/sign/{rid}.mp3", headers={"Range": f"bytes={len(whole.content)}-"}).status_code, 416)
+        # A new answer replaces the old one, and the old voice is gone.
+        new = say(suresh, "disagree")
+        self.assertEqual((point()["tally"], self.c.get(f"{self.g}/sign/{rid}.mp3").status_code), ({"yes": 0, "no": 1, "ask": 0, "left": everyone - 1}, 404))
+        self.assertEqual(point()["status"], "agreed")  # an answer never moves the stamp
+        # If the organiser changes the decision, this was an answer to other words, and the person is asked again.
+        self.ok(self.c.patch(f"{self.g}/points/{pid}", json={"title": "Repair the lift for up to ₹20,000"}))
+        self.assertEqual((point()["signs"][0]["old"], point()["tally"]["left"], mine(suresh)["mine"]["old"]), (True, everyone, True))
+        # Taking it back removes the words and the voice.
+        self.ok(self.c.delete(f"{suresh}/sign/{pid}"))
+        self.assertEqual((point()["signs"], mine(suresh)["mine"], self.c.get(f"{self.g}/sign/{new}.mp3").status_code), ([], None, 404))
+        self.assertEqual(store.one("SELECT count(*) n FROM replies")["n"], 0)
+
+    def test_a_question_reaches_the_organiser(self):
+        """"I have a question" is saved at once. What the question is comes after it, and the first page of the register shows it until it is answered."""
+        mid, m = self.to_ready()
+        link, pid = "/api/m/" + self.who("Suresh")["token"], m["points"][0]["id"]
+        tap = lambda **more: self.ok(self.c.post(link + "/reply", data={"kind": "point", "item": pid} | more))
+        asking = lambda: self.ok(self.c.get(self.g))["asking"]
+        self.assertEqual(asking(), [])
+        tap(intent="question")
+        self.assertEqual([(x["name"], x["said"], x["meeting_id"], x["point_id"]) for x in asking()], [("Suresh Gowda", "", mid, pid)])
+        fake.state["say"]["answer"] = {"english": "How much is it for each house?"}
+        tap(intent="question", text="ಪ್ರತಿ ಮನೆಗೆ ಎಷ್ಟು?")
+        self.assertEqual([x["said"] for x in asking()], ["How much is it for each house?"])
+        s = self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]["signs"][0]
+        self.assertEqual((s["intent"], s["words"]), ("question", "ಪ್ರತಿ ಮನೆಗೆ ಎಷ್ಟು?"))
+        # Someone whose letters are in English may still ask in Tamil. The organiser reads what it means.
+        with mock.patch.dict(fake.state["say"], {"answer": {"english": "Is it every month?"}}):
+            self.assertEqual(pipeline.answer_in_english("மாதமா?", "en-IN", "The lift"), "Is it every month?")
+            self.assertEqual(pipeline.answer_in_english("Every month?", "en-IN", "The lift"), "Every month?")
+            self.assertEqual((pipeline.answer_in_english("??", "kn-IN", "The lift"), pipeline.translate_many(["??"], "hi-IN")), ("??", {"??": "??"}))  # no words, so none are made up
+        tap(intent="accept")
+        self.assertEqual(asking(), [])
+
+    def test_a_site_that_forgets_says_so_on_a_dead_link(self):
+        for forgets, words in ((True, "This free site deletes groups when it restarts."), (False, None)):
+            with mock.patch.object(config, "FORGETS", forgets):
+                r = self.c.get("/api/m/" + "A" * 22)
+                self.assertEqual((r.status_code, words in r.text if words else "free site" in r.text), (404, bool(words)))
+
+    def test_the_question_is_read_out_before_the_answer(self):
+        mid, m = self.to_ready()
+        suresh, pid = "/api/m/" + self.who("Suresh")["token"], m["points"][0]["id"]
+        a = self.c.get(f"{suresh}/ask/{pid}.mp3")
+        self.assertEqual((a.status_code, a.headers["content-type"]), (200, "audio/mpeg"))
+        kept = store.one("SELECT * FROM asked WHERE point_id=?", pid)
+        self.assertEqual((kept["lang"], bytes(kept["voice"])), ("kn-IN", a.content))
+        self.assertTrue(pipeline.in_script(kept["source"], "kn-IN", 0.4) and kept["source"].endswith(pipeline.phrases("kn-IN")[pipeline.ASKS[m["points"][0]["status"]]]), kept["source"])  # the matter and the question, both in Kannada
+        self.assertEqual(self.c.get("/api/m/" + self.who("Zoya")["token"] + f"/ask/{pid}.mp3").status_code, 404)  # Bulbul has no Urdu voice
+
+    def test_a_yes_can_say_what_it_is_for(self):
+        """After a yes, the person is asked what they said yes to. The organiser sees their words, and whether they fit."""
+        mid, m = self.to_ready()
+        link, pid = "/api/m/" + self.who("Suresh")["token"], m["points"][0]["id"]
+        sign = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]["signs"][0]
+        back = lambda text: self.c.post(f"{link}/sign/{pid}/back", data={"text": text})
+        tap = lambda **more: self.ok(self.c.post(link + "/reply", data={"kind": "point", "item": pid, "intent": "accept"} | more))
+        self.assertEqual(back("The lift").status_code, 409)  # there is no yes to explain yet
+        tap()
+        self.assertEqual((sign()["voice"], sign()["here"], sign()["grasp"]), (False, False, None))
+        self.assertEqual(back(" ").status_code, 422)
+        self.assertTrue(self.ok(back("The lift will be repaired"))["ok"])
+        self.assertEqual((sign()["back_words"], sign()["grasp"]), ("The lift will be repaired", True))
+        fake.state["say"]["grasp"] = {"type": "noul", "noul": 0.1}
+        self.assertFalse(self.ok(back("The garden"))["ok"])
+        self.assertEqual((sign()["back_words"], sign()["grasp"]), ("The garden", False))
+        # Someone without a phone answers on the organiser's. The record says so, and a new answer starts afresh.
+        tap(here="true")
+        self.assertEqual((sign()["here"], sign()["back_words"], sign()["grasp"]), (True, "", None))
+        with open(REC, "rb") as f:
+            fake.state["say"] |= {"reply": "लिफ़्ट ठीक होगी", "answer": {"english": "The lift will be repaired"}, "grasp": {"type": "noul", "noul": 0.9}}
+            self.assertEqual(self.ok(self.c.post(f"{link}/sign/{pid}/back", files={"file": ("r", f, "audio/webm")})), {"heard": "लिफ़्ट ठीक होगी", "ok": True})
+        self.assertEqual(sign()["back"], "The lift will be repaired")
+
+    def test_a_no_after_the_meeting_comes_up_at_the_next_one(self):
+        mid, m = self.to_ready()
+        for p in self.ok(self.c.get(self.g))["promises"]:
+            self.ok(self.c.patch(f"{self.g}/promises/{p['id']}", json={"status": "done"}))
+        self.assertEqual(self.c.post(self.g + "/agenda").status_code, 409)
+        point = next(p for p in m["points"] if p["status"] == "agreed")
+        say = lambda who, intent: self.ok(self.c.post(f"/api/m/{self.who(who)['token']}/reply", data={"kind": "point", "item": point["id"], "intent": intent}))
+        say("Farida", "disagree"), say("Suresh", "accept")
+        self.assertEqual(self.ok(self.c.get(self.g))["contested"], 1)
+        text = self.ok(self.c.post(self.g + "/agenda"))["text"]
+        self.assertTrue("To talk about again: " + point["title"] in text and "Farida Shaikh said no to it" in text and "Suresh" not in text, text)
+        self.assertEqual(self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]["status"], "agreed")  # the stamp keeps saying how it ended in the room
+        say("Farida", "accept")
+        self.assertEqual(self.ok(self.c.get(self.g))["contested"], 0)
 
     def test_reminder_and_agenda(self):
         self.to_ready()
@@ -194,6 +307,93 @@ class Trust(Base):
         for b in store.rows("SELECT * FROM briefs WHERE meeting_id=?", mid):
             self.assertNotIn("81,000", b["english"])
             self.assertIn("18,000", b["english"])
+
+    def test_a_yes_from_someone_who_did_not_follow_is_no_yes(self):
+        """"I did not understand", said one neighbour, "everyone has agreed", said the chair, and the matter used to be stamped Agreed."""
+        lost = {"type": "choice", "choice": "lost", "confidence": 0.9, "probabilities": {"yes": 0.02, "no": 0.02, "lost": 0.94, "silent": 0.02}}
+        fake.state["say"]["stand1"] = lost
+        mid, m = self.to_ready()
+        point = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]
+        p = point()
+        self.assertEqual((p["status"], p["check"], len(p["lost"])), ("open", "", 1))
+        name, row = p["lost"][0]["who"], store.one("SELECT * FROM meetings WHERE id=?", mid)
+        mine = lambda who: next(x for y in self.ok(self.c.get("/api/m/" + self.who(who)["token"]))["meetings"] for x in y["points"] if x["id"] == p["id"])
+        self.assertEqual((mine(name)["missed"], {mine(x["name"])["missed"] for x in self.ok(self.c.get(self.g))["members"] if x["name"] != name}), ("you", {"some"}))
+        self.assertFalse({"check", "lost"} & set(mine(name)))  # who else was lost, and in which words, is the organiser's to see
+        # No letter and no summary may say that it was decided, or that it was left for later.
+        self.assertIn("NOT settled yet, because one person or more in the meeting said they did not understand it: " + p["title"], pipeline.facts(row, None))
+        self.assertIn("NOT settled yet", pipeline.summary_facts(row))
+        self.assertIn("This is not settled yet, because one person or more did not understand it: " + p["title"], pipeline.plain_brief(row, None, "en-IN"))
+        # A yes from that person counts, and still does when the organiser then stamps the same words Agreed.
+        self.ok(self.c.post(f"/api/m/{self.who(name)['token']}/reply", data={"kind": "point", "item": p["id"], "intent": "accept"}))
+        self.ok(self.c.patch(f"{self.g}/points/{p['id']}", json={"status": "agreed"}))
+        p = point()
+        self.assertEqual((p["status"], p["lost"], p["signs"][0]["old"], p["tally"]["yes"]), ("agreed", [], False, 1))
+
+    def test_a_letter_never_says_the_whole_group_was_lost(self):
+        """One neighbour had not understood, and a summary said "the group did not understand". Nobody is named either: the letter goes to the whole street."""
+        lost = {"type": "choice", "choice": "lost", "confidence": 0.9, "probabilities": {"yes": 0.02, "no": 0.02, "lost": 0.94, "silent": 0.02}}
+        everyone = {"type": "choice", "choice": "all", "confidence": 0.9, "probabilities": {"some": 0.05, "all": 0.9, "unsaid": 0.05}}
+        fake.state["say"] |= {"stand1": lost, "l0": everyone}
+        mid, m = self.to_ready()
+        row, p = store.one("SELECT * FROM meetings WHERE id=?", mid), m["points"][0]
+        self.assertTrue(self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["summary"].count("one person or more did not understand it: " + p["title"]))
+        for b in store.rows("SELECT * FROM briefs WHERE meeting_id=?", mid):
+            self.assertIn("one person or more did not understand it: " + p["title"], b["english"])
+        detail = store.one("SELECT detail FROM points WHERE id=?", p["id"])["detail"]
+        self.assertTrue(detail and detail not in pipeline.facts(row, None))
+
+    def test_a_letter_that_mixes_up_two_matters_is_not_sent(self):
+        """One sent somebody to fetch "a quote for ₹300", when the ₹300 belonged to another matter. Then the plain letter goes out, made of the record's own entries."""
+        mid, _ = self.to_ready()
+        self.assertFalse(store.one("SELECT 1 FROM briefs WHERE meeting_id=? AND english LIKE '%This was decided:%'", mid))
+        fake.state["say"]["mistake"] = {"type": "noul", "noul": 0.6}
+        mid, _ = self.to_ready()
+        for b in store.rows("SELECT * FROM briefs WHERE meeting_id=?", mid):
+            self.assertIn("This was decided:", b["english"])
+
+    def test_better_words_do_not_make_anybody_understand(self):
+        """Only the organiser's own stamp settles a matter that somebody did not follow. New words alone leave the warning, and ask everyone again."""
+        fake.state["say"]["stand1"] = {"type": "choice", "choice": "lost", "confidence": 0.9, "probabilities": {"yes": 0.02, "no": 0.02, "lost": 0.94, "silent": 0.02}}
+        mid, m = self.to_ready()
+        point = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]
+        pid = m["points"][0]["id"]
+        self.ok(self.c.post(f"/api/m/{self.who('Suresh')['token']}/reply", data={"kind": "point", "item": pid, "intent": "accept"}))
+        self.ok(self.c.patch(f"{self.g}/points/{pid}", json={"title": "Repair the lift for up to ₹18,000 this week"}))
+        self.assertEqual((len(point()["lost"]), point()["status"], point()["signs"][0]["old"]), (1, "open", True))
+        self.ok(self.c.patch(f"{self.g}/points/{pid}", json={"status": "disputed"}))
+        self.assertEqual((point()["lost"], point()["status"]), ([], "disputed"))
+
+    def test_not_understanding_another_matter_changes_nothing(self):
+        fake.state["say"] |= {"stand1": {"type": "choice", "choice": "lost", "confidence": 0.9, "probabilities": {"yes": 0.02, "no": 0.02, "lost": 0.94, "silent": 0.02}},
+                              "at0": {"type": "choice", "choice": "other", "confidence": 0.9, "probabilities": {"other": 0.9}}}
+        _, m = self.to_review()
+        self.assertEqual((m["points"][0]["status"], m["points"][0]["lost"]), ("agreed", []))
+
+    def test_an_argument_is_never_dropped_in_silence(self):
+        """One question out of two called a plain argument over a gate "nothing to settle", in 9 readings of 27, and it left the record without a word."""
+        sure = lambda matter, act: {"kind": {"type": "choice", "choice": "matter", "confidence": 0.9, "probabilities": {"matter": matter, "story": 1 - matter, "own": 0, "absent": 0}}, "act": {"type": "noul", "noul": act}}
+        fake.state["say"] |= sure(0.94, 0.05)
+        _, m = self.to_review()
+        self.assertIn("disputed", [p["status"] for p in m["points"]])
+        fake.state["say"] |= sure(0.5, 0.05)  # unsure on both counts: chat
+        _, m = self.to_review()
+        self.assertEqual(m["points"], [])
+
+    def test_a_garbled_reading_is_mended(self):
+        """Sarvam 105B wrote "start_summary": 6 for "start_line": 6, and "a night watch003 watchman"."""
+        self.assertEqual(pipeline._range({"start_summary": 6, "end_line": 8}, 16, 1, 16), (6, 8))
+        self.assertEqual(pipeline._range({"start_date": "2026-12-30", "end_line": 9}, 16, 1, 16), (9, 9))
+        self.assertIsNone(pipeline._range({"title": "No lines at all"}, 16, 1, 16))
+        lines = [{"t": "Block12 needs a watchman, from COVID19 days"}]
+        for text, want in (("Hire a night watch003 watchman from January", "Hire a night watchman from January"), ("A night watch00:00 watchman.", "A night watchman."), ("Block12 pays ₹300 by 10pm", "Block12 pays ₹300 by 10pm"),
+                           ("The gate005x is shut", ""), ("Pay ₹1,000 in 2027", "Pay ₹1,000 in 2027")):
+            self.assertEqual(pipeline._mended(text, lines), want)
+
+    def test_a_summary_never_reads_like_an_order(self):
+        fake.state["say"]["tone"] = {"type": "choice", "choice": "ordered", "confidence": 0.9, "probabilities": {"reported": 0.1, "ordered": 0.9}}
+        mid, m = self.to_ready()
+        self.assertTrue(self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["summary"].startswith("This was decided: "))
 
     def test_unclear_yes_is_shown_as_unclear(self):
         fake.state["say"]["accepted"] = {"type": "noul", "noul": 0.2}
@@ -265,6 +465,23 @@ class Trust(Base):
         self.assertEqual(pipeline.numbers("₹18,000 और २,५०० by 5 January"), {"18000", "2500", "5"})
         self.assertEqual(pipeline.numbers("௧௮,௦௦௦ ೩೦೦೦ 12.50 7.00"), {"18000", "3000", "12.50", "7"})
 
+    def test_a_day_of_the_week_stays_the_same_day(self):
+        """A Tamil summary once said Tuesday for "by Wednesday", with the right date beside it."""
+        self.assertEqual(pipeline.days("Call the plumber by Wednesday"), {2})
+        for wednesday in ("बुधवार तक", "বুধবারের মধ্যে", "બુધવાર સુધીમાં", "ಬುಧವಾರದೊಳಗೆ", "ബുധനാഴ്ചയ്ക്കുള്ളിൽ", "ବୁଧବାର ସୁଦ୍ଧା", "ਬੁੱਧਵਾਰ ਤੱਕ", "புதன்கிழமைக்குள்", "బుధవారం లోపు", "بدھ تک"):
+            self.assertEqual(pipeline.days(wednesday), {2}, wednesday)
+        self.assertEqual(pipeline.days("செவ்வாய்க்கிழமைக்குள்"), {1})
+        self.assertEqual(pipeline.days("The sun was out, a silver சனி ring, गुरु जी, he sat down"), set())  # words that only look like days
+        f = "The plumber comes on Wednesday to look at the tank."
+        self.assertTrue(pipeline.sound("प्लंबर बुधवार को टंकी देखने के लिए आएगा, यह बैठक में तय हुआ है।", f, "hi-IN"))
+        self.assertFalse(pipeline.sound("प्लंबर मंगलवार को टंकी देखने के लिए आएगा, यह बैठक में तय हुआ है।", f, "hi-IN"))
+
+    def test_a_letter_calls_people_by_their_names(self):
+        names = {"Arun": "अरुण", "Nasreen": "नसरीन"}
+        self.assertTrue(pipeline.names_kept("अरुणने दर आणले.", "Arun got the rates.", names))
+        self.assertFalse(pipeline.names_kept("अर्जुन दर लाएंगे।", "Arun will get the rates.", names))
+        self.assertTrue(pipeline.names_kept("टंकी ठीक होगी।", "The tank will be repaired.", names))  # nobody is spoken of
+
     def test_jobs_read_as_headings(self):
         self.assertEqual(pipeline.heading("ग्रुप में हिसाब साझा करने के लिए"), "ग्रुप में हिसाब साझा करना")
         self.assertEqual(pipeline.heading("आगंतुकों के लिए"), "आगंतुकों के लिए")  # "for visitors" is whole as it is
@@ -326,8 +543,75 @@ class Trust(Base):
         entry = {"speaker_id": "0", "transcript": " ".join(w["text"] for w in words), "start_time_seconds": 0, "end_time_seconds": 40}
         r = {"words": words, "diarized_transcript": {"entries": [entry]}}
         self.assertEqual(len(pipeline.to_lines(r)), 4)
-        r["words"] = words + [{"text": "other", "start": 5.2, "end": 5.6}]
+        r["words"] = words + [{"text": "other", "start": 5.2, "end": 5.6}]  # somebody else's word at the same time
+        self.assertEqual(len(pipeline.to_lines(r)), 4)
+        r["words"] = [w | {"text": "x"} for w in words]
         self.assertEqual(len(pipeline.to_lines(r)), 1)
+
+    def turns(self, *said):
+        """(voice, start, "words…") for each turn, half a second a word, the way Saaras lists them."""
+        words, entries = [], []
+        for v, s, text in said:
+            mine = [{"text": w, "start": round(s + i * 0.5, 2), "end": round(s + i * 0.5 + 0.4, 2)} for i, w in enumerate(text.split())]
+            words += mine
+            entries.append({"speaker_id": v, "transcript": text, "start_time_seconds": s, "end_time_seconds": mine[-1]["end"]})
+        return pipeline.to_lines({"words": words, "diarized_transcript": {"entries": entries}})
+
+    def test_nobody_is_quoted_with_someone_elses_words(self):
+        """Two people murmur while a third talks, and Saaras writes the third one's words down under all three names."""
+        loud = "Hundred rupees is fine for me, they came every week and there was no smell."
+        out = self.turns(("0", 0, "ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ ಸಾವಿತ್ರಿ"), ("1", 2, loud), ("0", 3.5, "fine for me, they came"), ("2", 6, "every week and"), ("0", 12, "ಹಾಗಾದ್ರೆ start ಮಾಡೋಣ"), ("1", 12, "Haagaadre"))
+        self.assertEqual([l["t"] for l in out if l["v"]], ["ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ ಸಾವಿತ್ರಿ", loud, "ಹಾಗಾದ್ರೆ start ಮಾಡೋಣ"])
+        murmur = [l for l in out if l.get("side")]
+        self.assertEqual([(l["v"], l["t"]) for l in murmur], [("", "")])  # one murmur, with nobody's name on it
+        self.assertNotIn("Someone: \n", pipeline._numbered(out, lambda l: l["v"]))
+        # Two copied words at the start of a Kannada sentence go too, however much English is mixed into it.
+        out = self.turns(("1", 0, "We can all pay and start from January itself."), ("0", 3.5, "January itself. ಹಾಗಾದ್ರೆ January start okay ಮಾಡೋಣ"))
+        self.assertEqual([l["t"] for l in out], ["We can all pay and start from January itself.", "ಹಾಗಾದ್ರೆ January start okay ಮಾಡೋಣ"])
+
+    def test_a_decision_is_worded_so_that_people_can_agree_or_not(self):
+        """Nobody can say yes or no to "Drain cleaning and monthly charge"."""
+        lines = [{"v": "0", "s": 0, "e": 4, "t": "Let us collect ₹100 from each house for the drain"}, {"v": "1", "s": 4, "e": 6, "t": "I do not agree"}]
+        p, topic = {"title": "Drain cleaning and monthly charge", "first": 1, "last": 2}, {"type": "choice", "choice": "topic", "confidence": 0.9, "probabilities": {"action": 0.03, "topic": 0.97}}
+        who = lambda l: "Savitri"
+        self.assertEqual(pipeline._a_question(p, lines, who), p["title"])  # it already says what would be done, as far as the stand-in knows
+        real = pipeline.sarvam.decide
+        pipeline.sarvam.decide = lambda state, q: {"says": topic} if "charge" in state else real(state, q)
+        try:
+            fake.state["say"]["heading"] = {"proposal": "", "title": "Collect ₹100 from each house to clean the drain."}
+            self.assertEqual(pipeline._a_question(p, lines, who), "Collect ₹100 from each house to clean the drain")
+            self.assertEqual(pipeline._a_question(p | {"title": "Clean the drain"}, lines, who), "Collect ₹100 from each house to clean the drain")  # the money is what they argued about
+            fake.state["say"]["heading"] = {"proposal": "", "title": "Clean the whole drain"}
+            self.assertEqual(pipeline._a_question(p | {"title": "Clean the drain"}, lines, who), "Clean the drain")
+            fake.state["say"]["heading"] = {"proposal": "", "title": "Collect ₹900 from each house to clean the drain"}
+            self.assertEqual(pipeline._a_question(p, lines, who), p["title"])  # an amount nobody said
+        finally:
+            pipeline.sarvam.decide = real
+
+    def test_an_answer_keeps_its_meaning_in_english(self):
+        fake.state["say"]["answer"] = {"english": "No, I do not agree. I cannot pay ₹100."}
+        self.assertEqual(pipeline.answer_in_english("இல்ல, எனக்கு ஒப்புதல் இல்ல. 100 ரூபாய் முடியாது.", "ta-IN", "Collect ₹100"), "No, I do not agree. I cannot pay ₹100.")
+        fake.state["say"]["answer"] = {"english": "No, I cannot pay ₹900."}  # an amount that was not said: the plain translation is used
+        self.assertNotIn("900", pipeline.answer_in_english("100 ரூபாய் முடியாது.", "ta-IN", "Collect ₹100"))
+
+    def test_words_said_on_the_side_lose_a_name_that_cannot_be_right(self):
+        out = self.turns(("0", 0, "ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ ಸಾವಿತ್ರಿ"), ("1", 2, "The private company did good work in the next ward last year"), ("0", 2.2, "என்னால முடியாது நீயே சொல்லு"))
+        self.assertEqual(out[-1], {"v": "", "s": 2.2, "e": 4.1, "t": "என்னால முடியாது நீயே சொல்லு", "side": 1})
+        out = self.turns(("0", 0, "ಎಲ್ಲರಿಗೂ ನಮಸ್ಕಾರ ಸಾವಿತ್ರಿ"), ("1", 2, "The private company did good work in the next ward last year"), ("0", 2.2, "ಹೌದು ಒಳ್ಳೆ ಕೆಲಸ"))
+        self.assertEqual(out[-1]["v"], "0")  # the chair agreeing in her own language is still the chair
+
+    def test_a_name_that_was_never_said_is_flagged(self):
+        """"Madam, street light" was once written down as "Adam Street light"."""
+        lines = [{"v": "0", "s": 0, "e": 4, "t": "Adam Street light is gone near the bus stop"}, {"v": "1", "s": 4, "e": 6, "t": "Yes, two poles"}]
+        p = {"title": "Complain about the light on Adam Street", "detail": "Irfan raised it.", "first": 1, "last": 2}
+        self.assertFalse(pipeline._misheard(p, lines, lambda l: "Irfan"))
+        odds = {"type": "choice", "choice": "misheard", "confidence": 0.9, "probabilities": {"said": 0.06, "misheard": 0.92, "absent": 0.02}}
+        fake.state["say"]["n0"] = odds
+        try:
+            self.assertTrue(pipeline._misheard(p, lines, lambda l: "Irfan"))
+            self.assertFalse(pipeline._misheard(p | {"title": "Complain about two lights"}, lines, lambda l: "Irfan"))  # nothing to ask about
+        finally:
+            fake.state["say"].pop("n0")
 
 
 class Safety(Base):
@@ -356,6 +640,18 @@ class Safety(Base):
         with open(long, "rb") as f:
             self.assertEqual(self.c.post(self.g + "/meetings", data={"title": "x", "held_on": "2026-12-20", "consent": "true"}, files={"file": ("m.mp3", f, "audio/mpeg")}).status_code, 413)
         self.assertEqual(list(TMP.glob("meeting-*")) + list(TMP.glob("up-*")), [])
+
+    def test_silence_is_never_an_answer(self):
+        """A speech model given silence can still write "yes". So silence is turned away before one hears it."""
+        mid, m = self.to_ready()
+        link, pid, hush = "/api/m/" + self.who("Meena")["token"], m["points"][0]["id"], TMP / "hush.webm"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "5", "-c:a", "libopus", str(hush)], check=True)
+        send = lambda to, **data: self.c.post(to, data=data, files={"file": ("r", hush.read_bytes(), "audio/webm")})
+        for r in (send(link + "/reply", kind="point", item=pid), send(self.g + "/messages", member_id=self.who("Meena")["id"], lang="hi-IN", own="true"),
+                  send(self.g + "/meetings", title="x", held_on="2026-12-20", consent="true")):
+            self.assertEqual((r.status_code, "Nothing was heard" in r.text), (422, True), r.text)
+        self.assertFalse(self.ok(self.c.get(link))["meetings"][0]["points"][0].get("mine"))
+        self.assertEqual(list(TMP.glob("up-*")), [])
 
     def test_deleting_removes_files_and_words(self):
         mid, m = self.to_ready()
@@ -397,7 +693,93 @@ class Safety(Base):
         self.assertTrue(pipeline.in_script(title, "ta-IN", 0) and "18" in title, title)
 
 
+    def test_the_ward_meeting(self):
+        """The second example: people who mix languages, and two who talk among themselves."""
+        x = self.ok(self.c.post("/api/example?which=ward"))
+        g = self.ok(self.c.get("/api/g/" + x["token"]))
+        self.assertEqual((g["name"], len(g["members"]), len(g["meetings"])), ("Lake Road ward", 5, 1))
+        m = self.ok(self.c.get(f"/api/g/{x['token']}/meetings/{x['meeting']}"))
+        self.assertEqual([p["status"] for p in m["points"]], ["disputed", "agreed"])
+        self.assertTrue(any(not l["v"] and not l["t"] for l in m["lines"]))  # people talking on the side: no name, no words
+        for s in (s for p in m["points"] for s in p["signs"]):
+            self.assertEqual(self.c.get(f"/api/g/{x['token']}/sign/{s['id']}.mp3").status_code, 200)
+        selvi = self.ok(self.c.get("/api/m/" + g["members"][2]["token"]))
+        self.assertEqual(sum(p["mine"] is None for p in selvi["meetings"][0]["points"]), 1)  # one decision is still waiting for her
+        self.assertEqual(self.c.post("/api/example?which=nothing").status_code, 404)
+        d = self.ok(self.c.get("/api/sample/ward"))
+        self.assertEqual((len(d["moments"]), len(d["answers"])), (3, 5))
+        self.assertTrue(all(l["e"] > l["s"] and (l["who"] or l["side"]) for part in d["moments"] for l in part))
+        for url in ("meeting", *range(3), *(f"answer-{n}" for n in range(5))):
+            self.assertEqual(self.c.get(f"/api/sample/ward/{url}.mp3").headers["content-type"], "audio/mpeg")
+        self.assertEqual(self.c.get("/api/sample/ward/9.mp3").status_code, 404)
+
+
 class Languages(Base):
+    def unprepared(self):
+        """The example comes with its meanings worked out. Without them, its lines are treated like anybody's meeting."""
+        p = mock.patch.dict(pipeline._ours, {"none": {}}, clear=True)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_quoted_lines_are_explained(self):
+        """A quote nobody can read is no proof: each one comes with its meaning, for the organiser and for each member, and only once it is shared."""
+        self.unprepared()
+        mid, m = self.to_review()
+        farida = f"/api/m/{self.who('Farida')['token']}/meetings/{mid}/quotes"
+        self.assertEqual(self.c.post(farida).status_code, 404)
+        self.ok(self.c.post(f"{self.g}/meetings/{mid}/publish"))
+        self.wait(mid, "ready")
+        quoted = {q["text"] for p in m["points"] for q in p["quote"] if pipeline.foreign(q["text"], "mr-IN")}
+        got = self.ok(self.c.post(f"{self.g}/meetings/{mid}/quotes?lang=mr-IN"))["means"]
+        self.assertTrue(quoted)
+        self.assertLessEqual(quoted, set(got))
+        self.assertTrue(all("मराठी" in x for x in got.values()))
+        lang = self.who("Farida")["lang"]
+        self.assertLessEqual({q["text"] for p in m["points"] for q in p["quote"] if pipeline.foreign(q["text"], lang)}, set(self.ok(self.c.post(farida))["means"]))
+        kept = lambda: [t for t in quoted if store.one("SELECT 1 FROM translations WHERE source=?", pipeline.mark(t))]
+        self.assertTrue(kept())
+        self.ok(self.c.delete(f"{self.g}/meetings/{mid}"))
+        self.assertEqual(kept(), [])  # what was said goes with the meeting, in every language
+
+    def test_a_meaning_that_lost_a_sentence_is_asked_for_again(self):
+        self.unprepared()
+        line, whole = "Last year we paid. Nothing happened. First clean. Now I do not agree.", "पिछले साल हमने दिए। कुछ नहीं हुआ। पहले सफाई। अब मैं सहमत नहीं हूँ।"
+        fake.state["say"]["entries"] = [{"1": "पिछले साल हमने दिए।"}, {"1": whole}]
+        self.assertEqual(pipeline.means([line], "hi-IN"), [whole])
+        fake.state["say"]["entries"] = {"1": "रेंट इज़ हाई। आई डू नॉट एग्री।"}  # the sounds only, in other letters
+        self.assertNotIn("एग्री", pipeline.means(["Rent is high. I do not agree."], "hi-IN")[0])
+
+    def test_the_examples_come_with_their_meanings(self):
+        ready = json.loads((config.SAMPLE / "meanings.json").read_text(encoding="utf-8"))
+        lines = {l["t"] for d in (config.SAMPLE, config.SAMPLE / "ward") for l in json.loads((d / "example.json").read_text(encoding="utf-8"))["lines"] if l["t"]}
+        for lang in config.LANGS:
+            want = {t for t in lines if pipeline.foreign(t, lang)}
+            self.assertEqual(want - set(ready[lang]), set(), lang)
+            blank = [t for t in want if not ready[lang][t]]
+            self.assertLessEqual(len(blank), 2, (lang, blank))  # two murmurs that nobody could make out
+            self.assertEqual([t for t in want if pipeline.foreign(ready[lang][t], lang)], [], lang)
+
+    def test_a_site_that_forgets_says_so(self):
+        self.assertFalse(self.ok(self.c.get("/api/config"))["forgets"])
+        with mock.patch.object(config, "FORGETS", True):
+            self.assertTrue(self.ok(self.c.get("/api/config"))["forgets"])
+        ask = "from app import config; print(config.FORGETS)"
+        tried = [subprocess.run(["python", "-c", ask], cwd=config.ROOT, env={k: v for k, v in os.environ.items() if k not in ("RENDER", "FORGETS")} | extra, capture_output=True, text=True).stdout.strip()
+                 for extra in ({}, {"RENDER": "true"}, {"RENDER": "true", "FORGETS": "0"})]
+        self.assertEqual(tried, ["False", "True", "False"])
+
+    def test_the_organiser_can_read_what_everyone_said(self):
+        self.unprepared()
+        mid, m = self.to_ready()
+        ask = lambda first: self.ok(self.c.post(f"{self.g}/meetings/{mid}/meaning?lang=mr-IN&first={first}"))
+        out = ask(0)
+        self.assertEqual(len(out["lines"]), min(40, len(m["lines"])))
+        self.assertTrue(all("मराठी" in t for t in out["lines"]))
+        self.assertEqual(ask(0), out)
+        n = fake.state["calls"].count("/v2/chat/completions")
+        ask(0)
+        self.assertEqual(fake.state["calls"].count("/v2/chat/completions"), n)  # worked out once, then kept
+
     def test_a_member_can_change_the_language_of_their_page(self):
         mid, _ = self.to_ready()
         farida = "/api/m/" + self.who("Farida")["token"]
@@ -559,6 +941,73 @@ class Everyone(Base):
         self.assertEqual([self.page(n)[1]["own"] for n in ("Suresh", "Raman")], [True, False])
         self.ok(self.c.delete(f"{self.g}/members/{self.who('Meena')['id']}"))  # their voice goes with them
         self.assertEqual(list(TMP.glob("say-*")), [])
+
+
+class NextMeeting(Base):
+    """An agent reads the register and puts what is still open in order. It only reads, and nothing it writes is shown unchecked."""
+    def plan(self, lang="en-IN"):
+        for _ in range(400):
+            p = self.ok(self.c.get(f"{self.g}/plan?lang={lang}"))
+            if p["status"] != "working":
+                return p
+            time.sleep(0.03)
+        self.fail("the plan was never ready")
+
+    def prepare(self):
+        self.ok(self.c.post(self.g + "/plan"))
+        return self.plan()
+
+    def test_every_open_matter_is_in_it_once(self):
+        self.assertIn("settled", self.c.post(self.g + "/plan").text)
+        mid, m = self.to_ready()
+        opened = [p["id"] for p in m["points"] if p["status"] != "agreed"]
+        self.assertTrue(opened)
+        self.assertEqual(self.plan(), {"status": "none", "open": len(opened)})
+        p = self.prepare()
+        self.assertEqual((p["status"], sorted(x["id"] for x in p["items"]), p["old"]), ("agent", sorted(opened), False))
+        self.assertTrue(all(x["ask"].endswith("?") and x["because"] for x in p["items"]))
+        self.assertTrue(all(n["id"] != 424242 for x in p["items"] for n in x["needs"]))  # a job that does not exist
+        chat = fake.state["chats"]["chat0"]
+        self.assertEqual(chat["refused"], [{"id": "P999999"}])  # it cannot read what is not in this register
+        self.assertTrue(chat["gone"])  # what people said is not left behind there
+        self.assertEqual(len(fake.state["agents"]), 1)  # made once, then found again
+        fake.state["say"]["plan"] = lambda plan: []  # the agent forgets everything: the matters are still there
+        self.assertEqual(sorted(x["id"] for x in self.prepare()["items"]), sorted(opened))
+        fake.state["say"]["plan"] = lambda plan: plan + plan + [plan[0] | {"id": "P424242"}]
+        self.assertEqual(sorted(x["id"] for x in self.prepare()["items"]), sorted(opened))
+
+    def test_wrong_words_are_not_shown(self):
+        self.to_ready()
+        for wrong in ({"ask": "Should everyone pay ₹98765?"}, {"ask": "Shall we meet on Tuesday?"}, {"ask": "What about P1?"}, {"ask": "First this? Then that?"}, {"ask": "यह कब होगा?"}, {"because": ""}):
+            fake.state["say"]["plan"] = lambda plan: [x | wrong for x in plan]
+            self.assertEqual({(x["ask"], x["because"]) for x in self.prepare()["items"]}, {("", "")}, wrong)
+        fake.state["say"].pop("plan")
+        for name in ("mistake", "settled"):  # Sarvam Prism finds a wrong fact, or a matter written about as decided
+            fake.state["say"][name] = {"type": "noul", "noul": 0.9}
+            self.assertEqual({x["ask"] for x in self.prepare()["items"]}, {""}, name)
+            fake.state["say"].pop(name)
+        self.assertNotIn("", {x["ask"] for x in self.prepare()["items"]})
+
+    def test_the_plan_follows_the_register(self):
+        mid, m = self.to_ready()
+        first = self.prepare()["items"]
+        self.assertNotEqual(self.plan("hi-IN")["items"][0]["ask"], first[0]["ask"])
+        self.assertTrue(store.one("SELECT 1 FROM translations WHERE source=?", first[0]["ask"]))
+        self.ok(self.c.patch(f"{self.g}/points/{first[0]['id']}", json={"status": "agreed"}))
+        now = self.plan()
+        self.assertTrue(now["old"])
+        self.assertNotIn(first[0]["id"], [x["id"] for x in now["items"]])
+        self.ok(self.c.delete(f"{self.g}/meetings/{mid}"))  # a plan repeats what people said, so it goes with the meeting
+        self.assertEqual(self.plan(), {"status": "none", "open": 0})
+        self.assertIsNone(store.one("SELECT 1 FROM translations WHERE source=?", first[0]["ask"]))
+
+    def test_the_list_comes_without_the_agent_too(self):
+        self.to_ready()
+        fake.state["fail"]["/v1/conversations"] = [402] * 9
+        p = self.prepare()
+        self.assertEqual((p["status"], {x["ask"] for x in p["items"]}), ("record", {""}))
+        other = self.ok(self.c.post("/api/groups", json={"name": "Other", "lang": "hi-IN", "members": PEOPLE}))["token"]
+        self.assertEqual(self.ok(self.c.get(f"/api/g/{other}/plan")), {"status": "none", "open": 0})
 
 
 class Repairs(Base):
@@ -768,7 +1217,7 @@ class Story(Base):
         self.assertEqual(self.c.get("/api/sample/choice/..%2Fscript.mp3").status_code, 404)
 
     def test_the_real_recordings_match_their_page(self):
-        page = (config.ROOT / "static" / "home.js").read_text(encoding="utf-8")
+        page = (config.ROOT / "static" / "home.js").read_text(encoding="utf-8").split("const WARD")[0]
         shown = [len(re.findall(r'w\("', x)) for x in re.findall(r"means: \[(.*?)\] \}", page)]
         real = self.ok(self.c.get("/api/sample/real"))
         self.assertEqual([len(x["lines"]) for x in real], shown)

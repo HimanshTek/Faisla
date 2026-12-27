@@ -1,7 +1,7 @@
 // Everything about finding your own pages again: an optional login, the desk it opens, and the example society's name board,
 // where anyone can walk in as one of its people. Nobody needs a login for anything. The private links work without one.
 import { CONFIG, act, api, glyph, h, me, onLang, show, sure } from "./lib.js";
-import { cover, whereFrom } from "./nav.js";
+import { book, whereFrom } from "./nav.js";
 import { inTheirs, recall, remember, t, w } from "./i18n.js";
 
 const button = (cls, label, onclick) => h("button" + cls, { type: "button", onclick }, label);
@@ -14,10 +14,11 @@ const pending = { // a page to keep once the person has logged in. It stays in t
 // ---------------------------------------------------------------- the example society, seen through each person's eyes
 const PLATES = [[null, "201", "Meena", w("Runs the group")], [3, "304", "Raman", w("Gets letters in Tamil")], [1, "G", "Suresh", w("Gets letters in Kannada")], [2, "402", "Farida", w("Gets letters in English")]];
 /** Opens the example as one of its people. The same copy is used each time, so what Raman answers shows up on Meena's page. */
-export const enter = (n) => act(async () => {
-  let x = recall("example");
-  if (!x?.people || x.at < Date.now() - 2 * 864e5 || !(await api("/g/" + x.token).then(() => true, () => false))) remember("example", (x = { ...(await api("/example", { method: "POST" })), at: Date.now() }));
-  location.href = n == null ? "/g/" + x.token : "/m/" + x.people[n].token;
+export const enter = (n, part = "", which = "society") => act(async () => {
+  const kept = which === "ward" ? "ward" : "example";
+  let x = recall(kept);
+  if (!x?.people || x.at < Date.now() - 2 * 864e5 || !(await api("/g/" + x.token).then(() => true, () => false))) remember(kept, (x = { ...(await api("/example?which=" + which, { method: "POST" })), at: Date.now() }));
+  location.href = n == null ? "/g/" + x.token + (x.meeting ? "/meeting/" + x.meeting : "") : "/m/" + x.people[n].token + part;
 });
 export const nameBoard = () => h("section.names", { id: "example" }, h("div.beside", {}, h("h2", {}, t("Walk into the example society")), h("p", {}, t("Nobody has to log in. See the same meeting as the person who runs the group, then as someone who got a letter from it."))),
   h("div.plates", {}, PLATES.map(([n, flat, name, what]) => h("button.plate", { type: "button", onclick: enter(n) }, h("b", { "aria-hidden": "true" }, flat), h("span", {}, h("strong", {}, name), h("span", {}, t(what)))))));
@@ -31,6 +32,7 @@ export function castBar(cast, here) {
     bar.lang = code.split("-")[0]; bar.dir = code === "ur-IN" ? "rtl" : "ltr";
     bar.ariaLabel = title.textContent = words[0]; first.textContent = words[1];
   });
+  setTimeout(() => { const on = bar.querySelector("[aria-current]"), row = bar.firstChild; if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft + on.offsetWidth + 24 - row.clientWidth; }); // on a phone the row is longer than the screen
   return bar;
 }
 
@@ -52,7 +54,7 @@ export function desk(x, phone) {
   const out = act(async () => { await api("/logout", { method: "POST" }); location.reload(); });
   const known = new Set((x.groups || []).map((g) => g.token)), loose = phone.filter((r) => !known.has(r.token));
   const forget = (r) => button(".plain", t("Forget"), () => { remember("registers", phone.filter((y) => y.token !== r.token)); location.reload(); });
-  const book = (g, ...more) => h("li", {}, h("a.book.cloth", { href: "/g/" + g.token }, h("span", {}, h("strong", {}, g.name), g.pending != null ? h("span", {}, g.waiting ? t("A meeting needs you") : g.pending ? t("Promises still to keep: {n}", { n: g.pending }) : t("No promises pending")) : null)), more);
+  const cover = (g, ...more) => h("li", {}, h("a.red-book", { href: "/g/" + g.token }, h("span", {}, h("strong", {}, g.name), g.pending != null ? h("span", {}, g.waiting ? t("A meeting needs you") : g.pending ? t("Jobs still to do: {n}", { n: g.pending }) : t("No jobs pending")) : null)), more);
   const link = h("input", { inputmode: "url", autocomplete: "off", placeholder: location.origin + "/m/…" });
   const add = act(async () => {
     const [, kind, token] = link.value.trim().match(/\/(g|m)\/([\w-]{10,60})/) || [];
@@ -62,7 +64,7 @@ export function desk(x, phone) {
   });
   return h("section.desk", {}, h("div", {},
     h("div.head", {}, h("h1", {}, x.name ? t("Your pages, {name}", { name: x.name }) : t("Your registers on this phone")), x.name ? button("", t("Log out"), out) : null),
-    h("ul.shelf", {}, (x.groups || []).map((g) => book(g)), loose.map((r) => book(r, h("div.row", {}, x.name ? button(".plain", t("Keep it in my login"), act(async () => { await post("/me/keep", { token: r.token }); location.reload(); })) : null, forget(r)))),
+    h("ul.shelf", {}, (x.groups || []).map((g) => cover(g)), loose.map((r) => cover(r, h("div.row", {}, x.name ? button(".plain", t("Keep it in my login"), act(async () => { await post("/me/keep", { token: r.token }); location.reload(); })) : null, forget(r)))),
       (x.letters || []).map((l) => h("li", {}, h("a.post", { href: "/m/" + l.token }, glyph(l.lang), h("span", {}, h("strong", {}, l.name), h("span", {}, l.group_name), l.jobs ? h("span", {}, t("Jobs to do: {n}", { n: l.jobs })) : null))))),
     x.name && !x.groups.length && !x.letters.length && !loose.length ? h("p", {}, t("Nothing here yet. Set up a group, or add a page from a link you were sent.")) : null,
     x.name ? [h("form.inline", { onsubmit: add }, h("label", {}, t("Add a page from its link"), link), h("button", {}, t("Add it"))),
@@ -85,11 +87,11 @@ export function loginPage(fresh = false) {
     location.replace(next?.back || "/"); // so that going back does not land on the login again
   });
   const pick = (yes, words) => h("button", { type: "button", "aria-pressed": String(fresh === yes), onclick: () => fresh !== yes && loginPage(yes) }, words);
-  show(cover({ site: true, account: false, back: whereFrom(), label: [h("h1", {}, fresh ? t("Make a login") : t("Log in")), h("p", {}, t("All your registers and letters in one place"))] }), h("main.wrap.narrow", {},
-    h("form.sheet", { onsubmit: go }, h("div.choice", { role: "group" }, pick(false, t("I have a login")), pick(true, t("First time here"))),
+  show(book({ kind: ".cover-open", account: false, back: whereFrom(), label: [h("h1", {}, fresh ? t("Make a login") : t("Log in")), h("p", {}, t("All your registers and letters in one place"))], body: [
+    h("form", { onsubmit: go }, h("div.choice", { role: "group" }, pick(false, t("I have a login")), pick(true, t("First time here"))),
       h("label", {}, t("Name"), name), h("label", {}, t("Password"), pass), h("label.check", {}, see, t("Show the password")),
       fresh ? h("p.small", {}, t("Use 8 letters or numbers, or more. There is no email behind this, so nobody can bring back a forgotten password. Your links will still open your pages.")) : null,
       fresh && phone.length ? h("label.check", {}, also, t("Add the registers from this phone to the login: {names}", { names: phone.map((r) => r.name).join(", ") })) : null,
       h("div.row", {}, h("button.main", {}, fresh ? t("Make the login") : t("Log in")))),
-    h("p.gap.noneed", {}, t("You do not need a login. It only keeps your links together, so that you can find them on any phone.")), nameBoard()));
+    h("p.gap.noneed", {}, t("You do not need a login. It only keeps your links together, so that you can find them on any phone.")), nameBoard()] }));
 }

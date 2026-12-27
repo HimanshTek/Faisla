@@ -43,13 +43,13 @@ export function room(where) {
   for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 9 + (i % 7) * 1.6, x = -Math.abs(Math.cos(a) * r) - 1, z = Math.sin(a) * r; if (x < -7.6) s.box(x, -0.05, z, 0.5, 0.05, 0.35, i % 3 ? "#a98b62" : "#8d9a5a", { tx: 0.5 }); }
   // ceiling and beams: they do not block the low sun, which comes in from the open side
   roof.box(0, 3.1, 0, 15, 0.25, 11, "#d9dccf");
-  for (const z of [-3.6, 0, 3.6]) roof.box(0, 2.86, z, 15, 0.26, 0.3, "#cfd3c5");
+  for (const z of [-3.6, 0, 3.6]) roof.box(0, 2.86, z, 14.98, 0.23, 0.3, "#cfd3c5");
   for (const [x, z] of [[-1.6, -0.6], [1.7, 0.6]]) roof.box(x, 2.8, z, 1.25, 0.07, 0.09, "#f4f7ff", { glow: 0.55 });
   // pillars, limewash above and green oil paint below, as in every government corridor
   for (const [x, z] of [[-4.2, -3.6], [4.4, -3.6], [-4.2, 1.6], [4.4, 1.6], [-4.2, 4.6], [4.4, 4.6]]) { s.box(x, 0, z, 0.46, 1.15, 0.46, DADO); s.box(x, 1.15, z, 0.462, 0.05, 0.462, "#17483f"); s.box(x, 1.2, z, 0.45, 1.7, 0.45, LIME); }
   // back wall
   const wall = (x0, x1, z, y0 = 0, y1 = 3.1) => { for (let x = x0; x < x1 - 0.01; x += 0.8) { const b = Math.min(x + 0.8, x1), f = (a, c, k) => s.face([[x, a, z], [b, a, z], [b, c, z], [x, c, z]], k, { out: [x, 1, z - 1] }); if (y0 < 1.15) { f(y0, 1.15, DADO); f(1.15, 1.2, "#17483f"); } f(Math.max(y0, 1.2), y1, LIME); } };
-  wall(-3.6, -0.55, -5); wall(0.75, 1.5, -5); wall(3.1, 7, -5); wall(-0.55, 0.75, -5, 2.25); wall(1.5, 3.1, -5, 2.6);
+  wall(-3.6, -0.55, -5); wall(0.75, 1.41, -5); wall(3.19, 7, -5); wall(-0.55, 0.75, -5, 2.25); wall(1.51, 3.09, -5, 2.6);
   // the lift, in the middle of everything, as it is in the meeting
   s.box(0.1, 0, -5.12, 1.3, 2.25, 0.16, "#5d6672");
   s.box(-0.2, 0, -5.02, 0.57, 2.12, 0.05, STEEL); s.box(0.4, 0, -5.02, 0.57, 2.12, 0.05, "#a3abb3");
@@ -58,7 +58,9 @@ export function room(where) {
   ink.sign([[-1.22, 1.32, -4.96], [-0.7, 1.34, -4.96], [-0.71, 2.03, -4.96], [-1.23, 2.01, -4.96]], where.notice);
   // the stairs beside it
   for (let i = 0; i < 9; i++) s.box(2.3, 0, -5.2 - i * 0.28, 1.6, 0.17 * (i + 1), 0.3, i % 2 ? "#b9ad98" : "#c5b9a3");
-  wall(1.5, 3.1, -7.9); s.box(1.46, 0, -6.4, 0.1, 3.1, 2.8, "#d3d8c8"); s.box(3.14, 0, -6.4, 0.1, 3.1, 2.8, "#d3d8c8");
+  wall(1.5, 3.1, -7.9);
+  // the walls of the stairwell end flush with the back wall, so they start where it stops: two faces in one place flicker
+  for (const x of [1.46, 3.14]) { s.box(x, 0, -6.45, 0.1, 1.15, 2.9, DADO); s.box(x, 1.15, -6.45, 0.1, 0.05, 2.9, "#17483f"); s.box(x, 1.2, -6.45, 0.1, 1.9, 2.9, LIME); }
   s.tube([[1.62, 0.95, -5], [1.62, 2.4, -7.4]], 5, WOOD);
   // notice board
   s.box(-2.45, 1.3, -4.97, 1.75, 1.02, 0.05, WOOD); s.box(-2.45, 1.35, -4.94, 1.65, 0.92, 0.03, "#4a7a55");

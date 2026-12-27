@@ -34,8 +34,11 @@ MESSAGES_PER_DAY = int(os.environ.get("MESSAGES_PER_DAY", "5"))  # 30 seconds co
 VOICE_AGENT = tuple(os.environ.get("VOICE_AGENT_" + x, "").strip() for x in ("ORG", "WORKSPACE", "APP"))
 VOICE_AGENT_KEY = os.environ.get("VOICE_AGENT_KEY", "").strip() or API_KEY
 VOICE_AGENT_URL = os.environ.get("VOICE_AGENT_URL", "https://apps.sarvam.ai/api/app-runtime").rstrip("/")
+PLANS_PER_DAY = int(os.environ.get("PLANS_PER_DAY", "40"))  # next meetings prepared by the agent
 TALKS_PER_DAY = int(os.environ.get("TALKS_PER_DAY", "10"))  # about ₹3.50 a minute
 TALK_SECONDS = 180
+AGENTS_URL = os.environ.get("SARVAM_AGENTS_URL", "https://chat.sarvamclaw.sarvam.ai").rstrip("/")  # the agent that prepares the next meeting
+AGENT_MODEL = os.environ.get("AGENT_MODEL", "sarvam-105b")
 TTS_MODEL = os.environ.get("TTS_MODEL", "bulbul:v4-flash")
 STT_MODEL = "saaras:v4"
 CHAT_MODEL = "sarvam-105b"
@@ -49,6 +52,8 @@ PER_MINUTE = {k: max(1, int(n * _RATE)) for k, n in {CHAT_MODEL: 54, SECOND_MODE
 POLL_SECONDS = float(os.environ.get("POLL_SECONDS", "5"))
 
 DATA.mkdir(parents=True, exist_ok=True)
+# Some hosts wipe the disk at every restart: Render does, unless a disk is attached at DATA. Then the pages say so before anyone relies on them.
+FORGETS = (os.environ.get("FORGETS") or str(int(bool(os.environ.get("RENDER")) and not DATA.is_mount()))) not in ("0", "no", "false")
 
 # Content Studio can speak these, in the voice of whoever recorded the message. It has its own code for Odia.
 DUBS = {c: c.replace("od-", "or-") for c in ("hi-IN", "en-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN", "as-IN")}

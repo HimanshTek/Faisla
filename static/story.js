@@ -1,8 +1,9 @@
 // Sit through the example meeting as Raman, who speaks English and Tamil. Half of it is said in Hindi and Kannada.
 // Twice they look at you, and what you answer changes the meeting. Each of the six ways it can go was put through Faisla like any
 // other recording (app/choices.py), so the stamps, the slips and the letter at the end are what it really made of your answers.
-import { api, drawWave, h, halt, icon, ink, langButton, logo, part, playButton, show, slip, speed, speeds, stamp, svg, thud, toast } from "./lib.js";
+import { api, drawWave, h, halt, icon, ink, langButton, logo, part, playButton, scribble, show, slip, speed, speeds, stamp, svg, thud, toast, verdict } from "./lib.js";
 import { enter } from "./desk.js";
+import { unsigned } from "./sign.js";
 import { leave } from "./nav.js";
 import { t, ui, w } from "./i18n.js";
 import { add, clamp, cross, ease, mix, mix3, norm, paper, sub } from "./paper.js";
@@ -42,7 +43,7 @@ const MEANS = {
 // Both times it is your turn: what is happening, and what you can do about it.
 const TURNS = [
   { is: w("Meena has asked if everyone agrees. They are all looking at you."), can: { yes: w("Say “Yes, agreed”"), ask: w("Ask what you are agreeing to"), wait: w("Say you cannot agree yet"), quiet: w("Say nothing") } },
-  { is: w("Meena will show the accounts next time. You could see them sooner, if somebody asks."), can: { accounts: w("Ask Meena for the accounts"), nothing: w("Let it pass") } },
+  { is: w("Meena wants to raise the monthly fee, and will show the accounts next time. You could see them sooner, if somebody asks."), can: { accounts: w("Ask Meena for the accounts"), nothing: w("Let it pass") } },
 ];
 const LIFT = [w("Repair the lift for up to ₹18,000, after two more quotes"), w("Repair the lift now, for ₹18,000"), w("Get two more quotes, then decide again")];
 const repair = () => entry("agreed", t("Repairing the lift, up to ₹18,000"), t("Two more price quotes will be taken first."));
@@ -58,7 +59,8 @@ const ASKS = {
 };
 const BECAUSE = {
   yes: w("You said yes, so the lift repair is agreed, and your yes is on the tape."), quiet: w("You said nothing. The others agreed, so the repair went through without your word."), wait: w("You said you cannot agree yet, so the lift is stamped {disputed} and not {agreed}."),
-  accounts: w("You asked for the accounts, so Meena has a slip to share them."), nothing: w("Nobody asked for the accounts, so nobody promised them."),
+  accounts: w("You asked for the accounts, so Meena has a slip to share them."), nothing: w("Nobody asked to see the accounts sooner, so there is no slip with a date on it."),
+  unsure: w("You said yes in the room, but not what it was for. The stamp shows how the meeting ended. Your own line under it stays empty until you have heard the question in Tamil and answered it."),
 };
 const entry = (is, title, line) => h("div.story-entry", {}, stamp(is, { land: true, wait: 150 }), h("div", {}, h("h3", {}, title), h("p", {}, line)));
 const between = (x, a, b) => x >= a && x < b;
@@ -67,17 +69,7 @@ const between = (x, a, b) => x >= a && x < b;
 export const film = {};
 let reached = null; // changing the language draws the page again, and this brings you back to where you were
 let said = { lift: "yes", money: "accounts" }; // what you answered, both times
-
-/** Words you could not follow, the way they would look in your own notebook. */
-function scribble(words) {
-  const rows = Math.min(2, Math.ceil(words.length / 34)), n = Math.min(26, Math.max(4, Math.round(words.length / rows / 1.5)));
-  let d = "", k = words.length;
-  for (let r = 0; r < rows; r++) {
-    d += `M4 ${15 + r * 21}`;
-    for (let i = 0; i < (r ? n * 0.6 : n); i++) { k = (k * 31 + words.charCodeAt((i + r * 40) % words.length)) % 97; d += `q${3 + (k % 3)} ${-6 - (k % 7)} ${6} 0t${k % 5 ? 4 : 9} ${(k % 4) - 1.5}`; }
-  }
-  return svg("svg", { viewBox: `0 0 300 ${rows * 21 + 4}`, class: "scribble", "aria-hidden": "true" }, svg("path", { d }));
-}
+let knew = null; // whether you could say what you had agreed to
 
 export async function story() {
   document.title = t("Sit in on a meeting") + ", Faisla";
@@ -269,7 +261,7 @@ export async function story() {
   /** Skips to the line just before it matters. Pressed again, it skips that too. */
   const skip = (words, to) => big(words, () => { const near = track[leg + 1] || now() < to - 0.5; while (track[leg + 1]) leg++; sound.pause(); if (near) { seek(to); play(); } else { held = false; draw(); onward(); } }, ".plain");
   function sit() {
-    reached = null; said = { lift: "yes", money: "accounts" };
+    reached = null; knew = null; said = { lift: "yes", money: "accounts" };
     noted.length = 0; list.replaceChildren(); meaning = false; mode = "meeting";
     box.classList.add("inside");
     way();
@@ -305,11 +297,12 @@ export async function story() {
     settle({ ask: n });
     const answer = (i) => {
       const ok = i === q.right;
+      if (!n) knew = ok;
       thud();
       card(h("h2", {}, ok ? t("You followed that one.") : i < 0 ? t("Here is what was said.") : t("That is not what was said.")), q.got(),
         h("div.row", {}, big(t("Hear it with the meaning"), () => again(q, () => answer(i))), big(n < all.length - 1 ? t("Next question") : t("See the register"), next, "")));
     };
-    card(n ? null : h("p", {}, t("The meeting is over.")), h("h2", {}, t(q.ask)), h("div.choices", {}, q.choices.map((c, i) => big(t(c), () => answer(i), "")), big(t("I could not follow"), () => answer(-1), ".plain")),
+    card(n ? null : h("p", {}, t("The meeting is over.")), h("h2", {}, t(q.ask)), h("div.choices", {}, q.choices.map((c, i) => big(t(c), () => answer(i), "")), big(t("I could not follow"), () => answer(-1), "")),
       h("p.leave", {}, big(t("Skip the questions"), register, ".plain")));
   }
   /** The same moment once more, this time with what every line means. */
@@ -322,15 +315,15 @@ export async function story() {
   }
   /** What Faisla made of the meeting you just had. Another answer gives another page. */
   function register() {
-    const got = made.ways[`${said.lift}-${said.money}`];
+    const got = made.ways[`${said.lift}-${said.money}`], unsure = said.lift === "yes" && knew === false;
     settle({ register: true });
-    card(h("h2", {}, t("What Faisla wrote in the register")), h("div.because", {}, h("p", {}, t(BECAUSE[said.lift], { agreed: t("Agreed"), disputed: t("Disputed") })), h("p", {}, t(BECAUSE[said.money]))),
-      h("ul.wrote", {}, got.points.map((p, i) => h("li", {}, stamp(p.status, { land: true, wait: 200 + i * 320 }), h("h3", {}, t(p.title))))),
+    card(h("h2", {}, t("What Faisla wrote in the register")), h("div.because", {}, h("p", {}, t(BECAUSE[unsure ? "unsure" : said.lift], { agreed: t("Agreed"), disputed: t("Disputed") })), h("p", {}, t(BECAUSE[said.money]))),
+      h("ul.wrote", {}, got.points.map((p, i) => h("li", {}, verdict(p, { land: true, wait: 200 + i * 320 }), h("h3", {}, t(p.title)), i || !unsure ? null : h("div.sigs", {}, unsigned("Raman", t("no answer yet")))))),
       h("ul.wrote", {}, got.promises.map((p) => h("li", {}, slip({ due_date: p.due_date, due: t(p.due) }, h("h3", {}, t(p.task)), h("p", {}, p.who))))),
       h("div.row", {}, big(t("Open your letter"), letter), big(t("What if you answer differently?"), otherwise, "")));
   }
   function otherwise() {
-    reached = null; dusk = 0.2; noted.length = 0; list.replaceChildren(); meaning = false; mode = "meeting";
+    reached = null; knew = null; dusk = 0.2; noted.length = 0; list.replaceChildren(); meaning = false; mode = "meeting";
     way();
     open(keys());
     run([[QUESTION, FIRST[1]]], () => turn(0));

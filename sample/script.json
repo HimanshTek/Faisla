@@ -95,5 +95,12 @@
         "It was put off to the next meeting.": "இது அடுத்த மீட்டிங்குக்கு தள்ளி வைக்கப்பட்டது."
       }
     }
-  }
+  },
+ "answers": [
+  [0, "lift", "हाँ, मुझे मंज़ूर है।"],
+  [1, "lift", "ಹೌದು, ನನಗೆ ಒಪ್ಪಿಗೆ ಇದೆ."],
+  [2, "lift", "Yes, I agree. But two more quotes first, please."],
+  [1, "maintenance", "ಇಲ್ಲ, 500 ರೂಪಾಯಿ ಜಾಸ್ತಿ ಆಯ್ತು. ನಾನು ಒಪ್ಪುವುದಿಲ್ಲ."],
+  [2, "maintenance", "No, I do not agree. Rent is already high."]
+ ]
 }

@@ -19,11 +19,11 @@ HAND = SCRIPT["by_hand"]
 SPEAKS = {"hi-IN", "en-IN", "bn-IN", "gu-IN", "kn-IN", "ml-IN", "mr-IN", "od-IN", "pa-IN", "ta-IN", "te-IN"}
 app = FastAPI()
 DUBS = {"as", "bn", "en", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te"}
-state = {"calls": [], "fail": {}, "jobs": {}, "dubs": {}, "say": {}, "base": ""}
+state = {"calls": [], "fail": {}, "jobs": {}, "dubs": {}, "say": {}, "base": "", "agents": [], "chats": {}}
 
 
 def reset() -> None:
-    state.update(calls=[], fail={}, jobs={}, dubs={}, say={})
+    state.update(calls=[], fail={}, jobs={}, dubs={}, say={}, chats={})
 
 
 @app.middleware("http")
@@ -34,6 +34,9 @@ async def gate(request: Request, call_next):
     if path.startswith("/blob"):
         if "api-subscription-key" in request.headers:
             return JSONResponse({"error": {"message": "the key was sent to a storage link"}}, 400)
+    elif path.startswith(("/v2/agents", "/v1/conversations", "/v1/responses")):
+        if request.headers.get("authorization") != "Bearer test-key" or request.headers.get("x-panja-origin") != "managed_agents":
+            return JSONResponse({"error": {"message": "bad key"}}, 403)
     elif request.headers.get("X-API-Key" if path.startswith("/api/app-runtime") else "api-subscription-key") != "test-key":
         return JSONResponse({"error": {"message": "bad key"}}, 403)
     for prefix, left in state["fail"].items():
@@ -134,7 +137,7 @@ async def chat(r: Request):
     rules, user = (m["content"] for m in b["messages"])
     user, form = user.split("Answer only with JSON in exactly this shape:\n")
     form = json.loads(form)
-    kind = "meeting_record" if "points" in form else "spoken_note" if "note" in form else "entries"
+    kind = "meeting_record" if "points" in form else "spoken_note" if "note" in form else "answer" if list(form) == ["english"] else "heading" if "proposal" in form else "entries"
     if state["say"].get("blank", 0) > 0:  # the real model often hands the form back unfilled
         state["say"]["blank"] -= 1
         out = form
@@ -145,7 +148,7 @@ async def chat(r: Request):
         if isinstance(out, list):  # a different answer each time it is asked
             out = out.pop(0) if len(out) > 1 else out[0]
     else:
-        out = {"meeting_record": _record, "spoken_note": _note, "entries": _entries}[kind](user, rules)
+        out = {"meeting_record": _record, "spoken_note": _note, "entries": _entries}.get(kind, lambda *_: form)(user, rules)
     return {"choices": [{"message": {"content": json.dumps(out, ensure_ascii=False)}, "finish_reason": "stop"}]}
 
 
@@ -157,7 +160,8 @@ def _lang(rules: str) -> str:
 def _native(english: str, lang: str) -> str:
     """Not a translation: the language's own name, so the script is right, with every number of the sentence kept."""
     from app import config
-    return english if lang == "en-IN" else " ".join([config.LANGS[lang][1]] * 8 + re.findall(r"\d[\d,]*", english))
+    own = config.LANGS[lang][1]
+    return english if lang == "en-IN" and all(c.isascii() for c in english if c.isalpha()) else " ".join([own] * 8 + re.findall(r"\d[\d,]*", english)) + f". {own}" * (len(re.findall(r"[.।?!](?=\s)", english)))
 
 
 def _record(user: str, rules: str) -> dict:
@@ -202,7 +206,7 @@ async def prism(r: Request):
             line = next((k for k, t in reversed(q["criteria"].items()) if k != "none" and "don't agree" in t), "none")
             out[name] = {"type": "choice", "choice": line, "confidence": 0.8, "probabilities": {k: 0.9 if k == line else 0.0 for k in q["criteria"]}}
         elif q["type"] == "noul":
-            no = name in ("more", "about", "twice", "yet") or name == "to" and q["instructions"].startswith("Does the note greet") or q["instructions"].startswith("Does any sentence") or name.isdigit() and name not in b["state"].replace(",", "")
+            no = name in ("more", "about", "twice", "yet", "mistake", "settled") or name == "to" and q["instructions"].startswith("Does the note greet") or q["instructions"].startswith(("Does any sentence", "Does any one sentence")) or name.isdigit() and name not in b["state"].replace(",", "")
             out[name] = {"type": "noul", "noul": 0.02 if no else 0.93}
         else:
             pick = _who(name, q["criteria"], b["state"]) if name.startswith(("voice", "name", "doer")) else "nothing" if name == "work" else "decided" if "finished" in q["criteria"] else next((p["status"] for p in HAND["points"] if p["title"] in q["instructions"]), None) or next(
@@ -371,6 +375,86 @@ async def _live(ws: WebSocket):
     await speak(hello["agent_variables"]["record"].split("\n")[1])
     await send("server.action.interaction_end")
     await ws.close()
+
+
+# ---------------------------------------------------------------- Managed Agents: it asks for everything the real one asked for in trials, then answers
+@app.get("/v2/agents")
+def agents():
+    return {"data": state["agents"]}
+
+
+@app.post("/v2/agents")
+async def new_agent(r: Request):
+    b = await r.json()
+    need(b["name"] and b["instructions"] and b["settings"]["output_schema"]["type"] == "object" and not any(b["settings"]["builtin_tools"].values()), "settings")
+    state["agents"].append({"id": f"agent{len(state['agents'])}", "name": b["name"], "live": False})
+    return state["agents"][-1]
+
+
+@app.post("/v2/agents/{aid}/versions")
+def agent_version(aid: str):
+    return {"version": 1}
+
+
+@app.post("/v2/agents/{aid}/deploy")
+def agent_live(aid: str):
+    next(a for a in state["agents"] if a["id"] == aid)["live"] = True
+    return {"version": 1}
+
+
+@app.post("/v1/conversations")
+async def new_chat(r: Request):
+    aid = (await r.json())["agentId"]
+    need(any(a["id"] == aid and a["live"] for a in state["agents"]), "the agent is not deployed")
+    sid = f"chat{len(state['chats'])}"
+    state["chats"][sid] = {"turn": 0, "got": {}, "gone": False}
+    return {"id": sid}
+
+
+@app.post("/v1/responses")
+async def new_response(r: Request):
+    b = await r.json()
+    need(b["id"] in state["chats"] and b["message"]["role"] == "user", "conversation")
+    return {"responseId": "r1"}
+
+
+def _calls(chat: dict) -> list:
+    ids = [m["id"] for m in chat["got"].get("open_matters", [])]
+    turns = [[("open_matters", {}), ("unfinished_jobs", {})], [("read_matter", {"id": i}) for i in ids] + [("search_register", {"about": "the lift"}), ("read_matter", {"id": "P999999"})]]
+    return [{"requestId": f"q{chat['turn']}", "toolCallId": f"c{chat['turn']}-{n}", "name": name, "arguments": given} for n, (name, given) in enumerate(turns[chat["turn"]])] if chat["turn"] < 2 else []
+
+
+@app.get("/v1/conversations/{sid}/responses/{rid}/status")
+def chat_status(sid: str, rid: str):
+    calls = _calls(state["chats"][sid])
+    return {"status": "requires_action", "requiredActions": calls} if calls else {"status": "completed"}
+
+
+@app.post("/v1/conversations/{sid}/tool-results")
+async def tool_results(sid: str, r: Request):
+    b, chat = await r.json(), state["chats"][sid]
+    calls = _calls(chat)
+    need(r.headers.get("idempotency-key") == b["requestId"] and [c["toolCallId"] for c in calls] == [x["toolCallId"] for x in b["results"]], "every waiting call must be answered once")
+    for c, x in zip(calls, b["results"]):
+        if x["isError"]:
+            chat.setdefault("refused", []).append(c["arguments"])
+        else:
+            chat["got"][c["name"]] = json.loads(x["output"])
+    chat["turn"] += 1
+    return {}
+
+
+@app.get("/v1/conversations/{sid}/responses/{rid}")
+def chat_answer(sid: str, rid: str):
+    got = state["chats"][sid]["got"]
+    plan = [{"id": m["id"], "ask": f"What should the group do about this: {m['matter'].rstrip('.?')}?", "because": f"This matter was {m['stands']}.", "needs": [j["id"] for j in got["unfinished_jobs"]] + ["J424242"]} for m in got["open_matters"]]
+    return {"status": "completed", "structuredOutput": {"plan": state["say"]["plan"](plan) if "plan" in state["say"] else plan}}
+
+
+@app.delete("/v1/conversations/{sid}")
+def end_chat(sid: str):
+    state["chats"][sid]["gone"] = True
+    return {}
 
 
 def serve(port: int = 0) -> str:

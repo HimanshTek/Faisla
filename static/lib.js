@@ -1,6 +1,7 @@
 // Shared pieces: DOM helper, API calls, the audio player, recording, and the stationery (stamps, slips, quotes).
 // All text goes in as text nodes, never as HTML.
 import { t, ui, brand, date, recall, remember, setLang, w } from "./i18n.js";
+export { brand };
 export const app = document.getElementById("app");
 const toastBox = document.getElementById("toast");
 export const CONFIG = {};
@@ -28,7 +29,10 @@ export const show = (...kids) => { app.replaceChildren(...kids.flat(9).filter(Bo
 export const toast = (msg) => { toastBox.textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => (toastBox.textContent = ""), 5000); };
 export const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+const primed = new Map(); // answers fetched a moment early, each used once, so that the next page can be drawn in one go
+export const prime = (path) => { const p = api(path); primed.set(path, p); setTimeout(() => primed.get(path) === p && primed.delete(path), 6000); return p.catch(() => {}); };
 export async function api(path, opts = {}) {
+  if (!opts.method && primed.has(path)) { const p = primed.get(path); primed.delete(path); return p; }
   if (opts.json) opts = { ...opts, body: JSON.stringify(opts.json), headers: { "Content-Type": "application/json" } };
   let r;
   try { r = await fetch("/api" + path, opts); } catch { throw new Error(t("No connection. Check the internet, then try again.")); }
@@ -81,14 +85,73 @@ const nth = (list, i) => list[((i % list.length) + list.length) % list.length];
 export const ink = (i) => nth(INKS, i);
 export const thread = (i) => nth(THREADS, i);
 
+// ---------------------------------------------------------------- signatures
+/** A voice as one stroke of ink: up or down for every moment, as tall as it was loud, leaning like handwriting. `shape` holds 0 to 99. */
+export function stroke(shape, wide = 172, tall = 48) {
+  if (!shape.length) return "";
+  const step = Math.min(4.6, (wide - 16) / shape.length), base = tall * 0.56;
+  let x = 3, d = `M${x} ${base}`, px = x, py = base;
+  shape.forEach((n, i) => {
+    const v = n / 99, y = base + (i % 2 ? 1 : -1) * (1.2 + v ** 0.8 * tall * 0.56);
+    x += step * (0.7 + 0.6 * v);
+    const sx = x - (y - base) * 0.34;
+    d += `Q${px.toFixed(1)} ${py.toFixed(1)} ${((px + sx) / 2).toFixed(1)} ${((py + y) / 2).toFixed(1)}`;
+    px = sx; py = y;
+  });
+  return d + `Q${px.toFixed(1)} ${py.toFixed(1)} ${(x + 3).toFixed(1)} ${base}l9 -1.5`;
+}
+/** Draws it on a ruled line. `draw` writes it out in that many seconds; without a voice the line stays empty. */
+export const signed = (shape, { draw, wait = 0 } = {}) => svg("svg", { viewBox: "0 0 172 48", preserveAspectRatio: "xMinYMid meet", "aria-hidden": "true", class: "signed" + (draw ? " draw" : "") + (shape?.length ? "" : " blank"), style: { "--t": draw + "s", "--wait": wait + "s" } }, svg("path", { pathLength: 1, d: stroke(shape || []) }));
+/** Writes it out again, for as long as the voice is heard. */
+export const rewrite = (el, seconds) => { el.style.setProperty("--t", seconds + "s"); el.style.setProperty("--wait", "0s"); el.classList.remove("draw"); void el.getBoundingClientRect(); el.classList.add("draw"); };
+
+let voice = null; // a signature being heard. The player at the foot of the page is for longer things.
+export const hush = () => { if (voice) { voice.pause(); voice.el?.classList.remove("playing"); voice = null; } };
+/** Plays a short sound; the ink of `el` is written out again for as long as it lasts. */
+export function hear(src, el) {
+  const again = voice?.el && voice.el === el && !voice.paused;
+  hush(); halt();
+  if (again) return;
+  const a = (voice = new Audio(src)), line = el?.querySelector(".signed"), over = () => el?.classList.remove("playing");
+  a.el = el;
+  a.onplaying = () => { el?.classList.add("playing"); if (line && !matchMedia("(prefers-reduced-motion: reduce)").matches) rewrite(line, Number.isFinite(a.duration) ? a.duration : 1.5); };
+  a.onended = a.onpause = over;
+  a.onerror = () => { over(); toast(t("This audio could not be played.")); };
+  a.play().catch(() => {});
+}
+/** One person's answer: the ink over their name. With a voice behind it (`src`), pressing it plays what they said. */
+export const signature = ({ who, sub, pen, shape = [], src, text, draw, wait }) => {
+  const name = h("span", {}, h("b", {}, who), " ", h("i", {}, sub)), line = signed(shape, draw ? { draw, wait } : {});
+  return src ? h("button.sig", { type: "button", style: { "--pen": pen }, "aria-label": `${t("Hear {name}", { name: who })}: ${text || sub}`, onclick: (e) => hear(src, e.currentTarget) }, line, h("span.sig-who", {}, h("span.sig-key", {}, icon("play")), name))
+    : h("div.sig", { style: { "--pen": pen } }, line, h("span.sig-who", {}, name));
+};
+
+/** Words nobody could follow, the way they would look in a notebook. */
+export function scribble(words) {
+  const rows = Math.min(2, Math.ceil(words.length / 34)), n = Math.min(26, Math.max(4, Math.round(words.length / rows / 1.5)));
+  let d = "", k = words.length;
+  for (let r = 0; r < rows; r++) {
+    d += `M4 ${15 + r * 21}`;
+    for (let i = 0; i < (r ? n * 0.6 : n); i++) { k = (k * 31 + words.charCodeAt((i + r * 40) % words.length)) % 97; d += `q${3 + (k % 3)} ${-6 - (k % 7)} ${6} 0t${k % 5 ? 4 : 9} ${(k % 4) - 1.5}`; }
+  }
+  return svg("svg", { viewBox: `0 0 300 ${rows * 21 + 4}`, class: "scribble", "aria-hidden": "true" }, svg("path", { d }));
+}
+
 // ---------------------------------------------------------------- stationery
 export const WORD = { agreed: w("Agreed"), disputed: w("Disputed"), open: w("Left open"), done: w("Done") };
 const HINDI = { agreed: "तय हुआ", disputed: "असहमति", open: "बाकी है", done: "हो गया" };
 /** A rubber stamp, in two languages as office stamps are: the reader's own, with English under it.
     `land` presses it down: used only when a stamp has just been given. */
-export const stamp = (kind, { land, wait = 0 } = {}) => {
+export const stamp = (kind, { land, wait = 0, full } = {}) => {
   const own = ui === "en-IN" ? HINDI[kind] : t(WORD[kind]);
-  return h("span.stamp." + kind + (land ? ".land" : ""), { style: { "--wait": wait + "ms", "--fit": Math.max(0.66, Math.min(1, 8.5 / own.length)) } }, h("span", { lang: ui === "en-IN" ? "hi" : null }, own), h("small", { lang: "en" }, WORD[kind]));
+  return h("span.stamp." + kind + (land ? ".land" : "") + (full ? ".full" : ""), { style: { "--wait": wait + "ms", "--fit": Math.max(0.66, Math.min(1, 8.5 / own.length)) } }, h("span", { lang: ui === "en-IN" ? "hi" : null }, own), h("small", { lang: "en" }, WORD[kind]));
+};
+/** "Agreed" in a room is not yet everyone's yes. So that stamp is only an outline, marked "in the meeting", until each person has said yes for themselves. Then it is inked in full. */
+export const verdict = (p, opts) => {
+  if (p.lost?.length) return h("span.stamped", {}, stamp(p.status, opts), h("span.stamp-note.open", {}, t("{n} did not understand", { n: new Set(p.lost.map((l) => l.who)).size })));
+  if (p.status !== "agreed") return stamp(p.status, opts);
+  const c = p.tally, full = !!c && c.yes > 0 && !(c.no + c.ask + c.left);
+  return h("span.stamped", {}, stamp("agreed", { ...opts, full }), h("span.stamp-note", {}, full ? t("everyone said yes") : t("in the meeting")));
 };
 export const mini = (kind) => h("span.mini." + kind, { "aria-hidden": "true" }, { agreed: "✓", disputed: "✕", open: "?" }[kind]);
 export const thud = () => { try { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(18); } catch { /* not every phone allows it */ } };
@@ -173,22 +236,31 @@ export function sure(question, detail, label, fn) {
   const d = ask(h("div.stack", {}, h("h2", {}, question), h("p", {}, detail), h("div.row", {},
     h("button.main", { type: "button", onclick: act(async () => { await fn(); d.close(); }) }, label), h("button", { type: "button", onclick: () => d.close() }, t("Keep it")))));
 }
+/** Names joined the way the reader's language joins them. */
+export const names = (all) => { try { return new Intl.ListFormat(ui, { type: "conjunction" }).format(all); } catch { return all.join(", "); } };
+export const NO_MIC = w("The microphone is off for this site. Press the icon beside the address at the top of the browser, allow the microphone, then try again.");
 export const copy = async (words) => { try { await navigator.clipboard.writeText(words); toast(t("Copied.")); } catch { toast(t("Could not copy. Select the text and copy it.")); } };
 
 /** What was said, line by line. While its clip plays, the highlighter runs along the words in time with the voice. */
-export function said(quote, label, { voices = {}, still, open, meaning } = {}) {
+export function said(quote, label, { voices = {}, still, open, meaning, known, by } = {}) {
   if (!quote.length) return null;
-  const last = quote.at(-1); // the line that settled it is the one on show while the rest is folded away
+  const last = (by && quote.findLast((q) => q.who === by)) || quote.findLast((q) => q.who) || quote.at(-1); // on show while the rest is folded away: the line that settled it, or for a job the words of whoever took it on
   const lines = quote.map((q) => h("p", { style: { "--pen": voices[q.who], "--d": Math.max(0.3, q.e - q.s) + "s" } }, q.who ? h("b", {}, q.who + " ") : null, h("mark", {}, q.text),
     q.renamed ? h("span.means", {}, t("The organiser changed the name on this line on {date}.", { date: day(new Date(q.renamed * 1000).toISOString().slice(0, 10)) })) : null));
   // The words stay as they were spoken. This adds what they mean, for someone who does not know that language.
+  const has = new Set(), add = (i, words) => { if (words && !has.has(i) && words.trim() !== quote[i].text.trim()) { has.add(i); lines[i].append(h("span.means", { lang: ui.split("-")[0], dir: "auto" }, words)); } };
   const explain = meaning && h("button.plain", { type: "button", onclick: act(async () => {
-    const { lines: means } = await api(meaning, { method: "POST" });
-    let any = false;
-    means.forEach((m, i) => { if (m && m.trim() !== quote[i].text.trim()) { any = true; lines[i].append(h("span.means", { lang: ui.split("-")[0] }, m)); } });
-    explain.replaceWith(...(any ? [] : [h("p.soft", {}, t("This is already in your language."))]));
+    const { lines: means, unclear } = await api(meaning, { method: "POST" });
+    means.forEach((m, i) => add(i, m));
+    explain.replaceWith(...(has.size ? [] : [h("p.soft", {}, unclear ? t("These words were not clear enough to translate.") : t("This is already in your language."))]));
   }) }, t("What does this mean in {language}?", { language: lang(ui).own }));
-  const box = h("details.quote" + (still ? ".still" : ""), { open }, h("summary", {}, h("span.peek", { dir: "auto", style: { "--pen": voices[last.who] } }, last.who ? h("b", {}, last.who + " ") : null, last.text), h("span.more", {}, h("span.when-shut", {}, label), h("span.when-open", {}, t("Show less")))), h("div.said", {}, lines, explain));
+  const box = h("details.quote" + (still ? ".still" : ""), { open }, h("summary", {}, h("span.peek", { dir: "auto", style: { "--pen": voices[last.who] } }, last.who ? h("b", {}, last.who + " ") : null, last.text), h("span.means.peek-means", { dir: "auto" }), h("span.more", {}, h("span.when-shut", {}, label), h("span.when-open", {}, t("Show less")))), h("div.said", {}, lines, explain));
+  // A line the reader could not read is explained without asking. The button stays only for what is left.
+  known?.then((k) => {
+    quote.forEach((q, i) => add(i, k[q.text]));
+    box.querySelector(".peek-means").textContent = k[last.text] || "";
+    if (quote.every((q, i) => has.has(i) || (ui === "en-IN" && !/[^\P{L}\p{Script=Latin}]/u.test(q.text)))) explain?.remove?.();
+  });
   box.follow = (t) => {
     if (t != null) box.open = true;
     quote.forEach((q, i) => lines[i].classList.toggle("on", t != null && t >= q.s - 0.05));
@@ -207,8 +279,11 @@ export function slip({ due, due_date, late }, ...body) {
 
 // ---------------------------------------------------------------- one player for the whole page
 const ICON = { play: "M7 4v16l13-8z", stop: "M6 5h4v14H6zM14 5h4v14h-4z", mic: "M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-6 6.9V21h-2v-3.1A7 7 0 0 1 5 11h2a5 5 0 0 0 10 0z", square: "M6 6h12v12H6z",
-  back: "M12 5v14L3 12zM21 5v14l-9-7z", on: "M12 5v14l9-7zM3 5v14l9-7z", next: "M4 5v14l11-7zM17 5h3v14h-3z", pen: "M4 20l1-4.6L16.2 4.2a1.5 1.5 0 0 1 2.1 0l1.5 1.5a1.5 1.5 0 0 1 0 2.1L8.6 19z", left: "M14.7 5 16.1 6.4 10.5 12l5.6 5.6-1.4 1.4-7-7z", menu: "M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z", shut: "M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z" };
-export const icon = (n) => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICON[n] }));
+  back: "M12 5v14L3 12zM21 5v14l-9-7z", on: "M12 5v14l9-7zM3 5v14l9-7z", next: "M4 5v14l11-7zM17 5h3v14h-3z", pen: "M4 20l1-4.6L16.2 4.2a1.5 1.5 0 0 1 2.1 0l1.5 1.5a1.5 1.5 0 0 1 0 2.1L8.6 19z", left: "M14.7 5 16.1 6.4 10.5 12l5.6 5.6-1.4 1.4-7-7z", menu: "M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z", slips: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 7v2h6V7zM9 11v2h6v-2z", book: "M5 5a3 3 0 0 1 3-3h11v16H8a1.500 1.500 0 0 0 0 3h11v1H8a3 3 0 0 1-3-3zM9 6v2h7V6z", stamp: "M12 2a3.600 3.600 0 0 0-2.300 6.400c.6.6.8 1.700.8 4.100H5a2 2 0 0 0-2 2V17h18v-2.500a2 2 0 0 0-2-2h-5.500c0-2.400.2-3.500.8-4.100A3.600 3.600 0 0 0 12 2zM4 19h16v2.500H4z",
+  ask: "M3 4h18v13h-9l-5 4.500V17H3zM11 13h2v2h-2zM9 9h2c0-.8.4-1.200 1-1.200s1 .4 1 1c0 1.100-2 1.300-2 3.200h2c0-1 2-1.500 2-3.300C15 7 13.700 6 12 6S9 7.100 9 9z", people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 20c0-4 3-7 7-7s7 3 7 7zM16.500 11a3.300 3.300 0 1 0-1.600-6.200 6 6 0 0 1 .2 5.800c.4.3.9.4 1.400.4zM18 20h4c0-3.400-2-6-5.200-6.400A8.600 8.600 0 0 1 18 20z",
+  agenda: "M4 4h3v3H4zM9 4.500h11v2H9zM4 10.500h3v3H4zM9 11h11v2H9zM4 17h3v3H4zM9 17.500h7v2H9z",
+  letter: "M3 5h18v14H3zM5.500 7 12 12l6.500-5zM5 9.200V17h14V9.200l-7 5.400z", words: "M4 5h16v2H4zM4 10h11v2H4zM4 15h16v2H4zM4 20h8v1.900H4z", shut: "M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z" };
+export const icon = (n) => svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: ICON[n], "fill-rule": "evenodd" }));
 const player = new Audio();
 const ticks = new Map();
 let now = null, deck = null;
@@ -276,7 +351,7 @@ if ("mediaSession" in navigator) for (const [k, fn] of [["play", toggle], ["paus
 export function playButton(url, label, { cls = "", pause = t("Pause"), quote, follow, name, stops } = {}) {
   const b = h("button.play" + cls, { type: "button", "data-play": label, "data-pause": pause, onclick: () => {
     if (now?.b === b) return toggle();
-    halt();
+    halt(); hush();
     now = { b, base: quote?.length ? Math.max(0, quote[0].s - 0.4) : 0, follow };
     deck = tape(name || label, stops);
     (b.closest("dialog") || document.body).append(deck.box);

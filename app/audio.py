@@ -1,5 +1,6 @@
 """Everything that touches ffmpeg."""
 import subprocess
+from array import array
 from pathlib import Path
 
 
@@ -38,6 +39,25 @@ def seconds(path: Path) -> float:
         return float(p.stdout.strip())
     except ValueError:
         raise AudioError("This file has no audio in it.") from None
+
+
+def shape(src: Path, most: int = 72) -> list[int]:
+    """How loud a short answer is from moment to moment, 0 to 99, without the silence around it. This is what a voice signature is drawn from."""
+    x = array("h", _ff("-i", str(src), "-ac", "1", "-ar", "8000", "-f", "s16le", "-", timeout=30)[:480_000])
+    loud = [(sum(v * v for v in x[i:i + 320]) / 320) ** .5 for i in range(0, len(x) - 319, 320)]  # one value for every 40 milliseconds
+    top = max(loud, default=0)
+    if top < 40:
+        return []
+    heard = [i for i, v in enumerate(loud) if v > top * .06]
+    loud = loud[heard[0]:heard[-1] + 1]
+    n = -(-len(loud) // most)
+    return [round(99 * max(loud[i:i + n]) / top) for i in range(0, len(loud), n)]
+
+
+def silent(src: Path) -> bool:
+    """Nothing in it at all: a muted or broken microphone. Asked before any speech model hears it, because a model given silence can still write "yes"."""
+    x = array("h", _ff("-i", str(src), "-ac", "1", "-ar", "4000", "-f", "s16le", "-"))
+    return max(x, default=0) < 100 and min(x, default=0) > -100
 
 
 def clip(src: Path, start: float, end: float, dst: Path) -> Path:
