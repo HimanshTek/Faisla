@@ -516,7 +516,7 @@
  "Yes": "হ্যাঁ",
  "No, the idea was dropped": "না, প্রস্তাবটি বাতিল করা হয়েছে",
  "It is not decided": "এখনও সিদ্ধান্ত নেওয়া হয়নি",
- "You said yes, so the lift repair is agreed, and your yes is on the tape.": "আপনি হ্যাঁ বলেছেন, তাই লিফট মেরামতের বিষয়টি একমত হয়েছে, এবং আপনার হ্যাঁ কথাটি টেপে রেকর্ড করা আছে",
+ "You said yes in the meeting, and the stamp shows how the meeting ended. That is not your signature. Your own line under it stays empty until you have heard the question in Tamil and answered it.": "আপনি মিটিং-এ হ্যাঁ বলেছিলেন, আর স্ট্যাম্প থেকে বোঝা যায় মিটিং কীভাবে শেষ হয়েছে। ওটা আপনার স্বাক্ষর নয়। তামিল ভাষায় প্রশ্নটি না শোনা এবং উত্তর না দেওয়া পর্যন্ত এর নিচের ফাঁকা লাইনে আপনার নিজের কিছু লেখার দরকার নেই।",
  "You said nothing. The others agreed, so the repair went through without your word.": "আপনি কিছুই বলেননি। অন্যরা একমত হয়েছেন, তাই আপনার কথা ছাড়াই মেরামতটি অনুমোদিত হয়েছে",
  "You said you cannot agree yet, so the lift is stamped {disputed} and not {agreed}.": "আপনি বলেছিলেন যে আপনি এখনও একমত হতে পারবেন না, তাই লিফটটি {disputed} স্ট্যাম্প করা হয়েছে এবং {agreed} নয়।",
  "You asked for the accounts, so Meena has a slip to share them.": "আপনি হিসাব চেয়েছেন, তাই মিনা এগুলো শেয়ার করার জন্য একটি স্লিপ পেয়েছে",

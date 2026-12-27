@@ -6,6 +6,8 @@ Faisla (फ़ैसला, "decision") records a group's meeting, then takes ea
 
 **Try it now: [faisla.onrender.com](https://faisla.onrender.com)**, no login needed. It runs on a free server that sleeps when nobody is using it, so the first page can take about a minute. Groups made there disappear when it sleeps.
 
+**Watch the demo: [4 minutes on YouTube](https://youtu.be/UvZO8EqDBbA)**, filmed in the real app with invented people and AI voices.
+
 ![The front page. A decision is written in Odia, and all an English reader can make out is ₹18,000. They have pressed "Say yes", and the wooden stamp has stopped above the paper: "Yes to what? All you could read was ₹18,000. Hear it in your language first"](docs/front.jpg)
 
 *The front page is the idea itself. Say yes to something you can't read, and the stamp won't come down. Hear it in your language, answer, and your voice is drawn as ink.*

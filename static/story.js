@@ -58,7 +58,7 @@ const ASKS = {
     got: () => entry("disputed", t("Raising the monthly maintenance to ₹3,000"), t("Two people objected, so it is not decided.")) },
 };
 const BECAUSE = {
-  yes: w("You said yes, so the lift repair is agreed, and your yes is on the tape."), quiet: w("You said nothing. The others agreed, so the repair went through without your word."), wait: w("You said you cannot agree yet, so the lift is stamped {disputed} and not {agreed}."),
+  yes: w("You said yes in the meeting, and the stamp shows how the meeting ended. That is not your signature. Your own line under it stays empty until you have heard the question in Tamil and answered it."), quiet: w("You said nothing. The others agreed, so the repair went through without your word."), wait: w("You said you cannot agree yet, so the lift is stamped {disputed} and not {agreed}."),
   accounts: w("You asked for the accounts, so Meena has a slip to share them."), nothing: w("Nobody asked to see the accounts sooner, so there is no slip with a date on it."),
   unsure: w("You said yes in the room, but not what it was for. The stamp shows how the meeting ended. Your own line under it stays empty until you have heard the question in Tamil and answered it."),
 };
@@ -315,10 +315,10 @@ export async function story() {
   }
   /** What Faisla made of the meeting you just had. Another answer gives another page. */
   function register() {
-    const got = made.ways[`${said.lift}-${said.money}`], unsure = said.lift === "yes" && knew === false;
+    const got = made.ways[`${said.lift}-${said.money}`], unsure = said.lift === "yes" && knew === false, nameless = said.lift === "yes";
     settle({ register: true });
     card(h("h2", {}, t("What Faisla wrote in the register")), h("div.because", {}, h("p", {}, t(BECAUSE[unsure ? "unsure" : said.lift], { agreed: t("Agreed"), disputed: t("Disputed") })), h("p", {}, t(BECAUSE[said.money]))),
-      h("ul.wrote", {}, got.points.map((p, i) => h("li", {}, verdict(p, { land: true, wait: 200 + i * 320 }), h("h3", {}, t(p.title)), i || !unsure ? null : h("div.sigs", {}, unsigned("Raman", t("no answer yet")))))),
+      h("ul.wrote", {}, got.points.map((p, i) => h("li", {}, verdict(p, { land: true, wait: 200 + i * 320 }), h("h3", {}, t(p.title)), i || !nameless ? null : h("div.sigs", {}, unsigned("Raman", t("no answer yet")))))),
       h("ul.wrote", {}, got.promises.map((p) => h("li", {}, slip({ due_date: p.due_date, due: t(p.due) }, h("h3", {}, t(p.task)), h("p", {}, p.who))))),
       h("div.row", {}, big(t("Open your letter"), letter), big(t("What if you answer differently?"), otherwise, "")));
   }

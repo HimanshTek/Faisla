@@ -516,7 +516,7 @@
  "Yes": "हँ",
  "No, the idea was dropped": "नहि, ई विचार छोड़ि देल गेल",
  "It is not decided": "एखन धरि तय नहि भेल अछि",
- "You said yes, so the lift repair is agreed, and your yes is on the tape.": "अहाँ हँ कहलहुँ, तँ लिफ्टक मरम्मत पर सहमति भेल अछि, आ अहाँक हँक आवाज टेप पर अछि।",
+ "You said yes in the meeting, and the stamp shows how the meeting ended. That is not your signature. Your own line under it stays empty until you have heard the question in Tamil and answered it.": "अहाँ बैठकमे हाँ कहलहुँ, आ स्टैम्प देखाबैत अछि जे बैठक कोना समाप्त भेल। ई अहाँक हस्ताक्षर नहि अछि। अहाँक अपन लाइन एकर नीचाँ तब धरि खाली रहत जखन धरि अहाँ तमिलमे प्रश्न नहि सुनब आ ओकर उत्तर नहि देब।",
  "You said nothing. The others agreed, so the repair went through without your word.": "अहाँ किछु नहि कहलहुँ। आन सब सहमत भेल, तँ अहाँक बिना बातक मरम्मत भऽ गेल।",
  "You said you cannot agree yet, so the lift is stamped {disputed} and not {agreed}.": "अहाँ कहलहुँ जे अहाँ अखन सहमत नहि छी, ताहि लेल लिफ्ट पर “{agreed}” के बदला “{disputed}” के मुहर लागल अछि।",
  "You asked for the accounts, so Meena has a slip to share them.": "अहाँ हिसाब मांगलहुँ, तँ मीना लग बाँटय लेल एकटा पर्ची अछि।",
