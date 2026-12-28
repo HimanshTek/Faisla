@@ -14,7 +14,7 @@ from tests import fake_sarvam as fake
 
 TMP = Path(tempfile.mkdtemp())
 BASE = fake.serve()
-os.environ |= {"VOICE_AGENT_ORG": "org1", "VOICE_AGENT_WORKSPACE": "space1", "VOICE_AGENT_APP": "agent1", "VOICE_AGENT_URL": BASE + "/api/app-runtime", "TALKS_PER_DAY": "2",
+os.environ |= {"VOICE_AGENT_ORG": "org1", "VOICE_AGENT_WORKSPACE": "space1", "VOICE_AGENT_APP": "agent1", "VOICE_AGENT_KEY": "voice-key", "VOICE_AGENT_URL": BASE + "/api/app-runtime", "TALKS_PER_DAY": "2",
                "SARVAM_API_KEY": "test-key", "SARVAM_BASE_URL": BASE, "SARVAM_AGENTS_URL": BASE, "PLANS_PER_DAY": "50", "FAISLA_DATA": str(TMP), "POLL_SECONDS": "0.05", "SARVAM_RATE": "1000",
                "MAX_MINUTES": "4", "MEETINGS_PER_DAY": "500", "VOICE_REPLIES_PER_DAY": "500"}
 
@@ -872,7 +872,7 @@ class Everyone(Base):
         self.wait(mid, "ready")
         self.assertTrue(self.ok(self.c.get(url))["talk"])
         r = self.ok(self.c.post(url + "/talk"))
-        self.assertNotIn("test-key", json.dumps(r))
+        self.assertNotIn("voice-key", json.dumps(r))
         self.assertTrue(r["url"].startswith("ws://") and "signed=a%2Fb%2Bc&user_identifier=member-" in r["url"])
         self.assertEqual((r["language"], r["variables"]["member_name"]), (config.LANGS[meena["lang"]][0], meena["name"]))
         said = r["variables"]["record"]
@@ -882,6 +882,8 @@ class Everyone(Base):
         zoya = "/api/m/" + self.who("Zoya")["token"]  # Urdu: no voice for it yet
         self.assertEqual((self.ok(self.c.get(zoya))["talk"], self.c.post(zoya + "/talk").status_code), (False, 503))
         with mock.patch.object(config, "VOICE_AGENT", ("", "", "")):
+            self.assertEqual((self.ok(self.c.get(url))["talk"], self.c.post(url + "/talk").status_code), (False, 503))
+        with mock.patch.object(config, "VOICE_AGENT_KEY", ""):  # the ordinary key is refused there, so no button without this one
             self.assertEqual((self.ok(self.c.get(url))["talk"], self.c.post(url + "/talk").status_code), (False, 503))
         fake.state["fail"]["/api/app-runtime"] = [500]
         self.assertEqual(self.c.post(url + "/talk").status_code, 502)

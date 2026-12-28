@@ -29,6 +29,7 @@ It costs about ₹3.50 a minute. Faisla stops each talk after 3 minutes and allo
    Rules:
    - Answer only from the record above. If it is not there, say that the record does not say, and that they can ask the organiser.
    - "Decided by the group" means it was agreed. "NOT decided" means it was not agreed. Never blur the two, and never say that something decided is already done.
+   - When something was put off, say only that it was not decided. If one person suggested when to talk about it, say that this person suggested it. Never say that the group decided it.
    - Never guess what a person said, thought or promised.
    - Speak the way a polite neighbour would, in the language they use, with the respectful form of "you". One or two short sentences at a time.
    - You cannot change the record or take an answer. If they want to say that a job is done, or that they do not agree, tell them to use the buttons on their page.
@@ -36,20 +37,21 @@ It costs about ₹3.50 a minute. Faisla stops each talk after 3 minutes and allo
    - When they have no more questions, say goodbye and end the call.
    ```
 
-5. In **Settings**: set the starting language to Hindi, turn on **Switch language during call**, and allow all 11 languages. Set **Max call length** to 3 minutes. Choose any warm voice.
+5. In **Settings**: set the starting language to Hindi, turn on **Switch language during call**, and allow all 11 languages. Set **Max call length** to 3 minutes. Choose any warm voice, and turn background noise off if there is such a setting.
 6. Try it in **test agent**, then **commit** a version. Without a committed version, Faisla cannot connect.
 
 ## 2. Tell Faisla which agent it is
 
-Open **Deploy with code** (<https://indus.sarvam.ai/samvaad/deploy/with-code>). The examples there contain three ids. Add them to `.env` and restart:
+Open **Deploy with code** (<https://indus.sarvam.ai/samvaad/deploy/with-code>). The page shows the organisation and workspace ids, and the agent's own id is on the agent. Then make a key under **Settings → API Key** (<https://indus.sarvam.ai/samvaad/settings/api-key>). Voice Agents has its own keys, which start with `sk_samvaad_`; it refuses your ordinary Sarvam key. Add all four to `.env` and restart:
 
 ```
 VOICE_AGENT_ORG=
 VOICE_AGENT_WORKSPACE=
 VOICE_AGENT_APP=
+VOICE_AGENT_KEY=
 ```
 
-Faisla uses your `SARVAM_API_KEY`. If Voice Agents refuses it, make a key under **Settings → API Key** there, and add it as `VOICE_AGENT_KEY`.
+Without all four, the button does not appear. On Render, add the same four under **Environment**. Treat the key like a password: never put it in the repository or in a chat.
 
 ## 3. Check it
 

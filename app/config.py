@@ -30,9 +30,9 @@ MAX_UPLOAD_MB = int(os.environ.get("MAX_UPLOAD_MB", "80"))
 MEETINGS_PER_DAY = int(os.environ.get("MEETINGS_PER_DAY", "40"))
 VOICE_REPLIES_PER_DAY = int(os.environ.get("VOICE_REPLIES_PER_DAY", "600"))
 MESSAGES_PER_DAY = int(os.environ.get("MESSAGES_PER_DAY", "5"))  # 30 seconds costs about ₹20 for every language
-# A Voice Agent has to be made by hand in Sarvam's dashboard first: see VOICE_AGENT.md. Without these three, the talk button is not shown.
+# A Voice Agent has to be made by hand in Sarvam's dashboard first: see VOICE_AGENT.md. Without these three and the key, the talk button is not shown.
 VOICE_AGENT = tuple(os.environ.get("VOICE_AGENT_" + x, "").strip() for x in ("ORG", "WORKSPACE", "APP"))
-VOICE_AGENT_KEY = os.environ.get("VOICE_AGENT_KEY", "").strip() or API_KEY
+VOICE_AGENT_KEY = os.environ.get("VOICE_AGENT_KEY", "").strip()  # its own key: Voice Agents refuses the ordinary one
 VOICE_AGENT_URL = os.environ.get("VOICE_AGENT_URL", "https://apps.sarvam.ai/api/app-runtime").rstrip("/")
 PLANS_PER_DAY = int(os.environ.get("PLANS_PER_DAY", "40"))  # next meetings prepared by the agent
 TALKS_PER_DAY = int(os.environ.get("TALKS_PER_DAY", "10"))  # about ₹3.50 a minute

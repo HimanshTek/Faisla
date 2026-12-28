@@ -37,7 +37,10 @@ async def gate(request: Request, call_next):
     elif path.startswith(("/v2/agents", "/v1/conversations", "/v1/responses")):
         if request.headers.get("authorization") != "Bearer test-key" or request.headers.get("x-panja-origin") != "managed_agents":
             return JSONResponse({"error": {"message": "bad key"}}, 403)
-    elif request.headers.get("X-API-Key" if path.startswith("/api/app-runtime") else "api-subscription-key") != "test-key":
+    elif path.startswith("/api/app-runtime"):
+        if request.headers.get("x-api-key") != "voice-key":  # Voice Agents has its own keys, and refuses the ordinary one
+            return JSONResponse({"error": {"message": "(401) Unauthorized"}}, 401)
+    elif request.headers.get("api-subscription-key") != "test-key":
         return JSONResponse({"error": {"message": "bad key"}}, 403)
     for prefix, left in state["fail"].items():
         if path.startswith(prefix) and left:
@@ -348,7 +351,7 @@ async def _live(ws: WebSocket):
         return await ws.close(4000)
     await ws.accept()
     send = lambda kind, **more: ws.send_json({"type": kind, "origin": "server", "timestamp": now, **more})
-    beep = base64.b64encode(subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=0.5", "-af", "volume=0.1", "-ar", "16000", "-f", "s16le", "-"], capture_output=True, check=True).stdout).decode()
+    beep = base64.b64encode(subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=330:duration=0.5", "-af", "volume=0.8", "-ar", "16000", "-f", "s16le", "-"], capture_output=True, check=True).stdout).decode()
     async def speak(words):
         await send("server.event.transcription", role="bot", content=words)
         for _ in range(3):

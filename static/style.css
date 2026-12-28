@@ -365,6 +365,7 @@ details[open] > summary { margin-bottom: .6rem; }
 .inside h2, .inside h3, .front h2, .front h3 { color: inherit; margin: 0; }
 .edge { margin: .4rem -1.3rem -1.5rem; }
 /* A live talk about the letter: the first letter of their language lights up while it speaks. */
+.talking .person { gap: 1rem; } @media (max-width: 30rem) { .talking .person { font-size: var(--t-sm); } }
 .talking .lines { max-height: 40dvh; overflow-y: auto; gap: .6rem; } .talking .lines:empty { display: none; }
 .talking .says { justify-self: start; max-width: 90%; } .talking .says.mine { justify-self: end; background: var(--letter-light); border-radius: 1rem 3px 1rem 1rem; }
 .lamp .glyph { width: 3.6rem; height: 3.6rem; font-size: var(--t-2xl); } .lamp.listening .glyph { outline: 3px solid var(--ink); outline-offset: 3px; }

@@ -253,7 +253,7 @@ class Sarvam:
     # Voice Agents ----------------------------------------------------------
     @property
     def can_talk(self) -> bool:
-        return self.ready and all(config.VOICE_AGENT)
+        return bool(self.ready and all(config.VOICE_AGENT) and config.VOICE_AGENT_KEY)
 
     def talk_address(self, visitor: str) -> str:
         """The address of one live talk, good for one use. The key stays here: the browser only ever sees this address."""
