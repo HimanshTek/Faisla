@@ -844,10 +844,14 @@ def facts(m: dict, member: dict | None) -> str:
     return "\n".join(out)
 
 
+# Without this, the agent told Raman that the group had decided to talk about parking next month. One person had suggested it.
+ONLY_SAID = " The group made no decision here, not even about when to talk about it again: that is only what a person said."
+
+
 def talk_facts(m: dict, member: dict) -> str:
     """What the voice agent is told. This passes through the member's own browser, so it holds only what their page shows, and never the organiser's note about them."""
     head, *rest = [l for l in facts(m, member | {"about": ""}).split("\n") if not l.startswith("This note is for")]
-    return "\n".join([head, *(f"{member['name']} has no job from this meeting." if l.startswith("They have no job") else l.replace("They ", member["name"] + " ", 1) if l.startswith("They ") else l for l in rest)])
+    return "\n".join([head, *(f"{member['name']} has no job from this meeting." if l.startswith("They have no job") else l.replace("They ", member["name"] + " ", 1) if l.startswith("They ") else l + ONLY_SAID if l.startswith("NOT decided") else l for l in rest)])
 
 
 def when(p: dict) -> str:

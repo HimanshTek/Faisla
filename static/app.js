@@ -93,6 +93,7 @@ function talk(label, send) {
 async function talkItOver(base, code) {
   const { converse } = await import("./talk.js");
   const lamp = h("div.lamp", { "aria-hidden": "true" }, glyph(code)), status = h("p", { role: "status" }, t("Connecting…")), lines = h("div.stack.lines"), stop = new AbortController();
+  let said = 0;
   const close = button(".main", t("End the talk"), () => { stop.abort(); d.close(); }), WORDS = { listening: t("Go ahead, it is listening."), speaking: t("Speaking…") };
   halt();
   const d = ask(h("div.stack.talking", {}, h("h2", {}, t("Talk about this letter")), h("div.person", {}, lamp, status), lines,
@@ -102,7 +103,16 @@ async function talkItOver(base, code) {
   converse(() => api(base + "/talk", { method: "POST" }), {
     signal: stop.signal,
     state: (s) => { lamp.className = "lamp " + s; status.textContent = WORDS[s]; },
-    line: (role, words) => { lines.append(h("p.says" + (role === "user" ? ".mine" : ""), { dir: "auto" }, words)); lines.scrollTop = lines.scrollHeight; },
+    line: (role, words) => {
+      // It answers at the first pause. If the person was not finished, it stops and hears them again: only the whole question and the whole answer stay.
+      let last = lines.lastElementChild;
+      if (role === "user" && last && !last.matches(".mine") && Date.now() - said < 4000) { last.remove(); last = lines.lastElementChild; }
+      if (role === "user" && last?.matches(".mine") && words.startsWith(last.textContent.replace(/[\s.?!।]+$/, ""))) last.remove();
+      said = Date.now();
+      const p = h("p.says" + (role === "user" ? ".mine" : ""), { dir: "auto" }, words);
+      lines.append(p);
+      lines.scrollTop += p.getBoundingClientRect().top - lines.getBoundingClientRect().top; // a long answer is read from its beginning
+    },
     ended: (why) => over(why === "time" ? t("Time is up. You can start again.") : why === "broken" ? t("The talk was cut off. Try again, or listen to your letter.") : t("The talk has ended.")),
   }).catch((e) => over(e.name === "NotAllowedError" || e.name === "NotFoundError" ? t(NO_MIC) : e.message));
 }
