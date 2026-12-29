@@ -1,4 +1,5 @@
-// The first thing anyone meets: a decision they cannot read, and a stamp that will not take a yes until they have understood it.
+// The first thing anyone meets: a decision they cannot read, and a stamp that will not take a yes until they have understood it
+// and can say what it was for. In a letter that is said out loud and Prism compares it; here nothing leaves the page, so it is a choice of three.
 // Pick a language and the page turns into it, the question is read out, and their own voice becomes the signature. Nothing said here leaves the page.
 import { act, choose, h, hear, hush, ink, signature, sleep, stamp, stroke, svg, thud } from "./lib.js";
 import { ASK } from "./sign/ask.js";
@@ -93,7 +94,7 @@ async function listen(box) {
 /** `sample` promises the example's answers. Returns the desk, ready to be put on the page. */
 export function signing(sample, first) {
   const mine = ui.split("-")[0], known0 = picked === mine;
-  let known = known0, lang = known ? mine : mine === "od" ? "ml" : "od", busy = false;
+  let known = known0, lang = known ? mine : mine === "od" ? "ml" : "od", busy = false, asked = false; // `asked`: the page is waiting for them to say what the yes was for
   const button = (cls, label, onclick) => h("button.btn" + cls, { type: "button", onclick }, label);
   const question = h("div.question", { "aria-live": "polite" }), note = h("p.verdict-note", { "aria-live": "polite" }), names = h("div.sigs"), keys = h("div.sign-keys"), slot = h("div.slot", { "aria-live": "polite" });
   const you = h("div.sig.you", { style: { "--pen": "var(--ink)" } }, svg("svg", { class: "signed", "aria-hidden": "true" }, svg("path", {})), h("span.sig-hint", {}, t("Your voice goes here. It never leaves this page.")), h("span.sig-who", {}, h("b", {}, t("You"))));
@@ -104,14 +105,28 @@ export function signing(sample, first) {
   desk.append(...tool.parts);
   const say = (text, bad) => { note.textContent = text; note.classList.toggle("no", !!bad); };
   const ask = () => { const [what, q] = ASK[lang], [a, sum, b] = what.split(/((?:₹\s?)?18,000)/); question.replaceChildren(h("h2", { lang: tag(lang) }, a, h("b", {}, sum), b), h("p", { lang: tag(lang) }, q)); };
-  const pick = async (l) => { if (busy) return; picked = l; hear(`/static/sign/ask-${l}.mp3`); if (l === mine) return begin(true); await choose(l + "-IN"); };
+  const pick = async (l) => { if (asked) return hear(`/static/sign/ask-${l}.mp3`); if (busy) return; picked = l; hear(`/static/sign/ask-${l}.mp3`); if (l === mine) return begin(true); await choose(l + "-IN"); };
   const choices = () => keys.replaceChildren(button(".yes", t("Say yes"), () => reply("agreed")), button("", t("Say no"), () => reply("disputed")), known ? "" : h("button.plain", { type: "button", onclick: () => { picked = lang; begin(true, lang); } }, t("I can read this")));
   function begin(understood, as = understood ? mine : lang) {
     known = understood; lang = as; busy = false;
-    page.classList.toggle("known", known); page.classList.remove("stuck"); slot.replaceChildren(); you.classList.remove("has"); you.querySelector("path").setAttribute("d", "");
+    page.classList.toggle("known", known); page.classList.remove("stuck"); slot.replaceChildren(); you.classList.remove("has", "pencil"); you.querySelector("path").setAttribute("d", "");
     page.querySelectorAll(".tongue-row button").forEach((b, i) => b.setAttribute("aria-pressed", String(Object.keys(OWN)[i] === lang)));
     ask(); choices(); say(known ? t("Now you know what you are saying yes or no to") : t("Everyone else has said yes. Do you agree?"));
   }
+  /** A yes is in pencil until they know what it was for. The wrong ones are what people really mix up: who pays, and what for. */
+  const whatFor = () => new Promise((done) => {
+    you.classList.add("pencil");
+    asked = true;
+    say(t("Your yes is in pencil. What did you say yes to?"));
+    const pickOne = (right, label) => button(".for", label, async (e) => {
+      keys.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      if (right) { asked = false; you.classList.remove("pencil"); return done(); }
+      e.currentTarget.classList.add("wrong");
+      await tool.refuse(() => { page.classList.remove("stuck"); void page.offsetWidth; page.classList.add("stuck"); say(t("That is not what was read out, so your yes stays in pencil. Try again"), true); });
+      keys.querySelectorAll("button:not(.wrong)").forEach((b) => (b.disabled = false));
+    });
+    keys.replaceChildren(pickOne(false, t("₹18,000 from every home")), pickOne(true, t("Repairing the lift, up to ₹18,000")), pickOne(false, t("A new lift")));
+  });
   async function reply(kind) {
     if (busy) return;
     busy = true;
@@ -126,16 +141,17 @@ export function signing(sample, first) {
     live.classList.add("live"); live.textContent = t("Say it now");
     const heard = await listen(you);
     live.textContent = t("Signed");
+    if (kind === "agreed") await whatFor();
     if (!heard) you.querySelector(".sig-who").replaceChildren(h("b", {}, t("You")), " ", h("i", {}, t("drawn without a microphone")));
     await tool.press(kind);
-    say(kind === "agreed" ? t("Four people heard it in their own language, and all four said yes") : t("Three said yes and you said no, so it is not settled"), kind !== "agreed");
+    say(kind === "agreed" ? t("All four said yes, and all four could say what it was for") : t("Three said yes and you said no, so it is not settled"), kind !== "agreed");
     keys.replaceChildren(button("", t("Start again"), () => { picked = null; lang = mine === "od" ? "ml" : "od"; begin(false); }));
     busy = false;
   }
   names.append(you);
   sample.then((s) => names.prepend(...(s.answers || []).filter((a) => a.point === 0).map((a, i) => answer(a, t(IN[a.lang.split("-")[0]]), first ? 0.35 + i * 0.28 : null))));
   begin(known, lang);
-  const settle = () => { if (!page.isConnected) return removeEventListener("resize", settle); if (!busy) tool.settle(); };
+  const settle = () => { if (!page.isConnected) return removeEventListener("resize", settle); if (!busy || asked) tool.settle(); };
   addEventListener("resize", settle);
   requestAnimationFrame(settle);
   document.fonts?.ready.then(settle);

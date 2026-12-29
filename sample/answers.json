@@ -49,7 +49,11 @@
    29,
    8
   ],
-  "audio": "answer-0.mp3"
+  "audio": "answer-0.mp3",
+  "back": "लिफ्ट की मरम्मत के लिए ₹18,000 तक।",
+  "back_english": "Up to ₹18,000 for the lift repair.",
+  "grasp": 0.895,
+  "slip": ""
  },
  {
   "member": 1,
@@ -98,7 +102,11 @@
    49,
    22
   ],
-  "audio": "answer-1.mp3"
+  "audio": "answer-1.mp3",
+  "back": "ಲಿಫ್ಟ್ ರಿಪೇರಿ ಮಾಡೋದಕ್ಕೆ 18,000ದವರೆಗೆ.",
+  "back_english": "The lift repair is up to 18,000.",
+  "grasp": 0.815,
+  "slip": ""
  },
  {
   "member": 2,
@@ -148,7 +156,11 @@
    26,
    19
   ],
-  "audio": "answer-2.mp3"
+  "audio": "answer-2.mp3",
+  "back": "Yes, I agree, but 2 more quotes first, please.",
+  "back_english": "Yes, I agree, but 2 more quotes first, please.",
+  "grasp": 0.933,
+  "slip": ""
  },
  {
   "member": 1,

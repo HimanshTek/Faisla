@@ -141,7 +141,11 @@
    33,
    21
   ],
-  "audio": "answer-1.mp3"
+  "audio": "answer-1.mp3",
+  "back": "हाँ, मुझे मंज़ूर है। मैं 100 रुपये दे दूँगा, लेकिन महीने के आखिर में सैलरी के बाद।",
+  "back_english": "Yes, I agree. I will pay 100 rupees, but after the salary at the end of the month.",
+  "grasp": 0.91,
+  "slip": ""
  },
  {
   "member": 1,
@@ -274,7 +278,11 @@
    55,
    12
   ],
-  "audio": "answer-3.mp3"
+  "audio": "answer-3.mp3",
+  "back": "Yes, I agree. Please send the complaint this week.",
+  "back_english": "Yes, I agree. Please send the complaint this week.",
+  "grasp": 0.934,
+  "slip": ""
  },
  {
   "member": 0,

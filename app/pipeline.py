@@ -1384,10 +1384,11 @@ def question(p: dict, lang: str) -> str:
     return f"{title.rstrip(' .।')}. {phrases(lang).get(ASKS[p['status']]) or ASKS[p['status']]}"
 
 
-def answer_in_english(text: str, lang: str, about: str) -> str:
+def answer_in_english(text: str, lang: str, about: str = "") -> str:
     """What somebody answered, for those who read the register in English. A translator that sees only the answer turned the Tamil for
     "I do not agree" into "I'm not allowed to", so this one also knows what was asked. People do not always answer in the language of
-    their letter: someone who gets English letters may type Tamil when it matters, so the letters they used decide."""
+    their letter: someone who gets English letters may type Tamil when it matters, so the letters they used decide.
+    Leave `about` out when their words are a test of what they know: told of the decision, it filled in a month that nobody had said."""
     if not _wordy(text) or lang == "en-IN" and not foreign(text, lang):
         return text
     own = lang != "en-IN" and in_script(text, lang, 1)
@@ -1395,7 +1396,7 @@ def answer_in_english(text: str, lang: str, about: str) -> str:
         got = _text(sarvam.chat_json(DATA_RULE + f"""You translate one spoken answer from {config.LANGS[lang][0] if own else "an Indian language"} into plain English. It may mix in words of other languages.
 Say exactly what the person said, in the first person and just as firmly: a yes stays a yes, a no stays a no, a question stays a question, and a condition stays.
 Having or not having approval or consent means that they agree or do not agree: write "I agree" or "I do not agree".
-Add nothing from the matter they were asked about. If they talk about something else, translate that.""", f"They were asked about: {about}\n\nTheir answer: {text}", '{"english": ""}'), "english")
+Add nothing from the matter they were asked about. If they talk about something else, translate that.""", (f"They were asked about: {about}\n\n" if about else "") + f"Their answer: {text}", '{"english": ""}'), "english")
     except SarvamError:
         got = ""
     ok = got and numbers(got) <= numbers(text) | counted(got) and (not days(text) or days(got) <= days(text)) and in_script(got.replace("₹", ""), "en-IN", 1)
@@ -1406,16 +1407,6 @@ def read_reply(kind: str, about: str, english: str) -> tuple[str, float]:
     a = sarvam.decide(f"{'Job given to this person' if kind == 'promise' else 'Decision at the meeting'}: {about}\nTheir reply: {english}",
                       {"intent": {"type": "choice", "instructions": "What does the reply mean?", "criteria": INTENTS[kind]}})["intent"]
     return a["choice"], round(a["probabilities"][a["choice"]], 3)
-
-
-def grasped(p: dict, english: str) -> float:
-    """How surely someone who said yes knows what they said yes to, from the way they put it themselves."""
-    outcome = {"agreed": "the group agreed to it", "disputed": "people objected, so it is not settled", "open": "it was put off, so it is not settled",
-               "lost": "one person or more did not understand it, so it is not settled"}[stands(p)]
-    return sarvam.decide(f"Decision at a community meeting: {p['title']}. {p['detail']}\nHow it ended: {outcome}\nA member was asked to say in their own words what they said yes to. They said: {english}", {
-        "grasp": {"type": "noul", "instructions": "Do their words show that they know what the decision is about?", "criteria": {
-            "true": "They name the same matter in their own way. It can be short, leave out details or have clumsy grammar",
-            "false": "They name another matter, get the amount or the outcome wrong, or say nothing that shows what it was about, such as only repeating yes"}}})["grasp"]["noul"]
 
 
 # ---------------------------------------------------------------- the whole transcript, in the reader's language

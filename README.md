@@ -2,15 +2,32 @@
 
 **A yes only counts if you understood the question.**
 
-Faisla (फ़ैसला, "decision") records a group's meeting, then takes each decision back to every person in their own language. They answer out loud, and their voice is the signature. It is for village and ward meetings, housing societies, self-help groups, parents' meetings and unions: groups where people speak different languages, talk over each other, and remember different things afterwards.
+Faisla (फ़ैसला, "decision") records a group's meeting, then takes each decision back to every person in their own language. They answer out loud and say what they are saying yes to, and only then is their voice the signature. It is for village and ward meetings, housing societies, self-help groups, parents' meetings and unions: groups where people speak different languages, talk over each other, and remember different things afterwards.
 
 **Try it now: [faisla.onrender.com](https://faisla.onrender.com)**, no login needed. It runs on a free server that sleeps when nobody is using it, so the first page can take about a minute. Groups made there disappear when it sleeps.
 
-**Watch the demo: [under 5 minutes on YouTube](https://youtu.be/xAfRs1veIHg)**, filmed in the real app with invented people and AI voices.
+**Watch the demo: [under 5 minutes on YouTube](https://youtu.be/xAfRs1veIHg)**, filmed in the real app with invented people and AI voices. It was filmed before the pencil step described below.
 
 ![The front page. A decision is written in Odia, and all an English reader can make out is ₹18,000. They have pressed "Say yes", and the wooden stamp has stopped above the paper: "Yes to what? All you could read was ₹18,000. Hear it in your language first"](docs/front.jpg)
 
 *The front page is the idea itself. Say yes to something you can't read, and the stamp won't come down. Hear it in your language, answer, and your voice is drawn as ink.*
+
+## The one rule
+
+**A yes stays in pencil until the person has shown, in their own words, what it was for.** Everything else here follows from that.
+
+- "Yes, up to ₹18,000 for the lift repair" already says it. It goes straight into ink, and nobody is asked twice.
+- A bare "yes" is kept, in pencil. The person is asked what they said yes to, and can say it in any language.
+- "We're buying a new lift" is a yes to something else. It stays in pencil, the person hears the question again, and the organiser is told who has it mixed up and whether it is the matter, the amount or the result.
+- **A no counts at once, and so does a question.** Nobody has to pass a test to object.
+
+An *agreed* stamp is only inked in full when every person's yes is in ink. The rule is in one file, [`app/consent.py`](app/consent.py).
+
+![The front page. The visitor said yes, and when asked what to, chose "A new lift". Their signature is still grey pencil, the stamp has stopped above the paper, and the page says: "That is not what was read out, so your yes stays in pencil. Try again"](docs/pencil.jpg)
+
+*The same rule on the front page. Here you choose from three, and nothing you say leaves the page. In a real letter you say it in your own words.*
+
+We tried the check on answers written for it. In the 42 we had spoken aloud by an AI voice in Hindi, Tamil, Telugu, Kannada, Bengali and Marathi, two full runs let in all 18 good answers and none of the 24 wrong or empty ones. Of 20 in English, none of the 11 wrong ones got through, and one of the 9 good ones would be asked to say it again. The first spoken run did let one through, ₹80,000 for ₹18,000, so amounts are now also compared as plain figures. And the translator is not told what the decision was, or it would help people pass.
 
 ## Why it's needed now
 
@@ -38,26 +55,27 @@ Nobody in a ward meeting keeps to one language. So there is a second example, a 
 
 Put a phone in the middle of the room and record. Then:
 
-1. **It separates decisions from arguments.** Every matter is stamped *agreed*, *disputed* or *left open*. "Two people objected" never turns into "it was decided".
-2. **Every decision comes with proof.** Tap it to hear the moment it was said. Words in a language you don't read have their meaning underneath.
-3. **Each person gets their own voice note**, in their own language: what they agreed to do, what affects them, what is still unsettled.
-4. **The whole meeting in a few sentences**, at the top of its page, in any of the 16 languages, ready to send on WhatsApp. If the record is corrected, the old summary disappears, and a new one is written with the new letters.
-5. **Everyone signs with their voice.** Each decision is read out as a question in the member's language. They say yes or no in their own words, and the sound is drawn as a signature under that decision. The organiser can press it and hear the answer, and can see who hasn't answered yet. An *agreed* stamp stays an outline, marked "in the meeting", until everyone has said yes for themselves. A silent recording is turned away, never counted as a yes. If they have a question, they can say or type it, and the organiser sees it on the group's first page. They can answer for their jobs too: "It's done", "I can't do this".
-   - **After a yes, they are asked what it was for.** If someone who said yes to the lift talks about the garden, the organiser sees that, and can go and talk to them.
-   - **No smartphone?** The organiser opens that person's page on their own phone and hands it over. The record says the answer was given there.
-   - **A later no is not lost.** The stamp keeps saying how the matter ended in the room, the no stands beside it, and the matter is read out again at the start of the next meeting.
-6. **Changes are shown.** If the organiser corrects the record after the letters are written, each member's page shows what it said before, crossed out, with the date.
-7. **Every page is in the reader's language.** Buttons, dates, stamps, decisions and jobs, in 16 languages, and right to left in Urdu. A member's link opens in that member's language, and anyone can switch at the top of the page.
-8. **Jobs carry over.** The next meeting opens with what is still not done. If someone says "the pump is fixed", that job is ticked off, with the clip.
-9. **Ask the record.** "What did we decide about parking?", spoken or typed in any language. The answer is the decision itself, with its stamp and its clip, never a sentence made up by a model.
-10. **Tell everyone something.** One person speaks for up to 30 seconds. Each member hears it in their own language, in that person's own voice where that is possible.
-11. **Keep a copy.** One button saves the whole register as a single file, with the decisions, the jobs, everyone's answers and the recordings of them. It opens in any browser, without the internet and without Faisla.
-12. **An agent prepares the next meeting.** One button, and a Sarvam agent goes through the register by itself. For everything still open it writes the one question to ask, says why it isn't settled, and names the job somebody has to finish first. The organiser leaves out what they like and sends the rest on WhatsApp. It suggests an order, never an answer: the group decides.
-13. **Talk it over.** Press a button under your letter and ask about the meeting out loud. A Sarvam Voice Agent answers from the record. This needs one set-up step, in [VOICE_AGENT.md](VOICE_AGENT.md), and stays hidden until then.
+1. **It separates decisions from arguments.** Every matter is stamped *agreed*, *disputed* or *left open*, and you can tap it to hear the moment it was said. "Two people objected" never turns into "it was decided".
+2. **It tells each person.** Everyone gets a letter and a voice note in their own language: what they agreed to do, what affects them, what is still unsettled.
+3. **It asks each person.** Each decision is read out as a question. They answer in their own words, and the sound is drawn as a signature under that decision. A yes goes into ink by [the one rule](#the-one-rule).
+4. **It shows who really agreed.** The organiser sees whose yes is in ink, whose is in pencil and why, who said no, and who hasn't answered. They can press any signature and hear it. A later no comes up again at the next meeting.
+5. **It can't be changed quietly.** If the organiser corrects the record after the letters are written, each member's page shows what it said before, crossed out, with the date.
 
 ![Three decisions, stamped Agreed, Disputed and Left open. Beside each one is a line for Meena, Suresh, Farida and Raman: the shape of their voice in ink, or an empty dotted line with "no answer yet"](docs/signatures.jpg)
 
 *From the example society. The people are invented and their voices are AI. The answers were understood by Faisla from the sound. Raman's lines are empty so that you can go in and answer.*
+
+### Also there
+
+- **A summary** of the whole meeting in a few sentences, in any of the 16 languages, ready to send on WhatsApp.
+- **No smartphone?** The organiser opens that person's page on their own phone and hands it over. The record says so.
+- **Jobs carry over.** The next meeting opens with what is still not done. If someone says "the pump is fixed", that job is ticked off, with the clip.
+- **An agent prepares the next meeting.** It goes through the register by itself, and for everything still open writes the one question to ask and what has to happen first. The group decides.
+- **Ask the record**, spoken or typed, in any language. The answer is the decision itself, with its stamp and its clip, never a sentence made up by a model.
+- **Talk your letter over** with a live voice agent that answers from the record. Needs one set-up step, in [VOICE_AGENT.md](VOICE_AGENT.md).
+- **Tell everyone something.** One person speaks for up to 30 seconds, and each member hears it in their own language, in that person's own voice where that is possible.
+- **Keep a copy.** One button saves the register as a single file, recordings included, that opens without the internet and without Faisla.
+- **16 languages** on every page, right to left in Urdu.
 
 ![The meeting's own page: its woven border, a short summary, and the decisions stamped in the margin, each with a button that plays the moment it was said and the answers people have given](docs/stamps.jpg)
 
@@ -91,7 +109,7 @@ Open http://localhost:8000. Without a key you can still look around the example 
 
 **Sit in on a meeting** (`/story`, two to three minutes, sound on). You are Raman, who speaks English and Tamil, sitting in a circle of neighbours who are deciding about the lift in three languages. Twice they turn to you, and you choose what to say: agree, ask what you are agreeing to, say you cannot agree yet, or say nothing. Your answers change the meeting. There are six ways it can end, and each one is a recording of its own that Faisla really processed, with its own stamps, jobs and letter. A notebook at the side shows what you caught and what went past you. It is drawn in the browser with WebGL2 and no 3D library. A browser without WebGL2 gets the same story with the spoken lines only.
 
-**Answer for Raman.** On the front page, choose **Answer as Raman**. The page opens in Tamil, on the first decision Raman hasn't answered. Hear the question, say yes or no, then choose **The organiser** at the top and open the December meeting under **Meetings**: Raman's signature is there. You can look at the example as any of the four people.
+**Answer for Raman.** On the front page, choose **Answer as Raman**. The page opens in Tamil, on the first decision Raman hasn't answered. Hear the question, say yes, and say what it was for (try getting it wrong first). Then choose **The organiser** at the top and open the December meeting under **Meetings**: Raman's signature is there. You can look at the example as any of the four people.
 
 **Fill the example with real output.** Until you run this, the example is a hand-written sketch without audio, and the page says so.
 
@@ -118,7 +136,7 @@ python -m app.choices
 | **Sarvam 105B** | Finds decisions and jobs, writes each letter and summary directly in the reader's language, translates the record | [`_analyse`, `write_brief`, `write_summary`, `translate_many`](app/pipeline.py) |
 | **Token Factory** (GLM 5.3 Flash) | Reads the same meeting separately, as a second opinion. The two models miss different things | [`_readings`, `_agreed_on`](app/pipeline.py) |
 | **Token Factory** (EmbeddingGemma 2) | Finds the decisions nearest in meaning to a question, across languages, and matters that were listed twice | [`ask_record`, `_once_each`](app/pipeline.py), [`embed`](app/sarvam.py) |
-| **Sarvam Prism** | Gives the verdicts: agreed, disputed or open? Did they really say yes? Whose voice is this? Was that answer a yes, a no or a question? Is this decision what they asked about? Does this finished letter say what the record says? | [`_check_point`, `_check_promise`, `_suggest`, `read_reply`, `says_the_same`](app/pipeline.py) |
+| **Sarvam Prism** | Gives the verdicts: agreed, disputed or open? Did they really say yes? Whose voice is this? Was that answer a yes, a no or a question? Do their words show they know what they said yes to, and if not, what did they mix up? Is this decision what they asked about? Does this finished letter say what the record says? | [`_check_point`, `_check_promise`, `_suggest`, `read_reply`, `says_the_same`](app/pipeline.py), [`explained`](app/consent.py) |
 | **Cowork** (Managed Agents) | Prepares the next meeting. The agent goes through the register by itself, matter by matter, and puts in order what is still open: what to ask, why it is not settled, and which job has to be done first | [`planner.py`](app/planner.py), [`plan.js`](static/plan.js) |
 | **Content Studio** (Dubbing) | Turns one person's message into the other members' languages, in the same voice | [`start_dub`](app/sarvam.py), [`_message`](app/pipeline.py) |
 | **Voice Agents** (optional, see [VOICE_AGENT.md](VOICE_AGENT.md)) | Talks a member through their letter, live. The key stays on the server | [`talk_address`](app/sarvam.py), [`talk.js`](static/talk.js) |
@@ -205,6 +223,7 @@ On a real staff meeting from the same set, in Marathi, all 11 matters it recorde
 - **A job can land on the wrong person,** mostly when the person it was meant for is not in the member list.
 - **It can miss something, and not the same thing each time.** While making the story's endings, one run left out the lift, the main matter of that meeting. Four more runs of the same recording all found it. The organiser can add what is missing.
 - **The pages were translated by a model.** The Hindi was corrected by hand, and so were the stamps and the main member lines in the other 14 languages. A native reader should check those 14 before real use.
+- **Saying it back is judged by a model.** It can ask someone to repeat a good answer, or let a muddled one through, and we have only tried it on answers we wrote ourselves. The organiser sees the person's words beside the signature. If the model can't be reached, the yes is kept in pencil.
 - **A voice signature isn't a legal signature.** It keeps what was said, and the organiser can hear it. It doesn't prove who was speaking: anyone with a person's link can answer as them.
 - **It can't make an organiser honest.** Members see what was changed after the letters went out, but not what was corrected or left out before that. Deleting the whole group takes everyone's pages with it. Nobody is sent an alert: the change is on their page when they next open it.
 - **A rambling chat still gives a rambling record.** Friends planning an evening came out as 14 matters, ten of them marked for checking. The organiser has to tidy that. Something raised twice is usually listed once, but not always, and each run comes out a little different.
@@ -236,13 +255,26 @@ The look, and the reasons for it, are in [DESIGN.md](DESIGN.md).
 
 Faisla waits a few seconds rather than going over the calls a minute that Sarvam's basic plan allows. On a bigger plan, raise `SARVAM_RATE`.
 
+## How the code is laid out
+
+| Where | What it holds |
+|---|---|
+| [`app/consent.py`](app/consent.py) | The rule: when a yes counts |
+| [`app/pipeline.py`](app/pipeline.py) | From a recording to decisions, jobs, letters and summaries |
+| [`app/planner.py`](app/planner.py) | The agent that prepares the next meeting |
+| [`app/changes.py`](app/changes.py) | What the organiser changed after the letters went out |
+| [`app/sarvam.py`](app/sarvam.py) | Every call to Sarvam, in one place |
+| [`app/routes/`](app/routes) | The pages' requests, one file for each part: groups, meetings, letters, proof, questions and so on |
+| [`app/main.py`](app/main.py) | Starts it all, in under 100 lines |
+| [`static/`](static) | The pages, in plain JavaScript with no build step |
+
 ## Tests
 
 ```
 python -X utf8 -W ignore -m unittest
 ```
 
-These 95 tests run the whole journey against a stand-in for Sarvam (`tests/fake_sarvam.py`), so they need no key. They check the app, not how accurate the models are. `python -X utf8 -m tests.demo` opens the app on top of the same stand-in, for working on screens.
+These 96 tests run the whole journey against a stand-in for Sarvam (`tests/fake_sarvam.py`), so they need no key. They check the app, not how accurate the models are. `python -X utf8 -m tests.demo` opens the app on top of the same stand-in, for working on screens.
 
 ## Credits
 

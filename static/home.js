@@ -42,7 +42,7 @@ export async function home() {
   show(head,
     h("div.opening", {},
       h("div.opening-in", {}, h("div.pitch", {}, h("h1", {}, t("A yes only counts if you understood the question")),
-        h("p", {}, t("Faisla records your group’s meeting, then takes each decision back to every person in their own language. They answer out loud, and their voice is the signature.")),
+        h("p", {}, t("Faisla records your group’s meeting, then takes each decision back to every person in their own language. They answer out loud and say what they are saying yes to. Only then is their voice the signature.")),
         h("div.row", {}, h("a.btn.gold", { href: "/new" }, t("Set up your group")), h("a.btn.ghost", { href: "/story" }, t("Sit in on a meeting"))), h("p.for-whom", {}, t(FOR))), signing(sample, first))),
     phone.length ? desk({}, phone) : null,
     h("main.home", {}, why(), mixed, record, letters, tape,
@@ -117,7 +117,7 @@ async function fillRecord(box, sample) {
   const { answers = [] } = await sample;
   if (!answers.length) return box.remove();
   const line = (name, n) => { const a = answers.find((x) => x.who === name && x.point === n); return a ? answer(a, t(SAYS[a.intent]), 0.15 + n * 0.25 + PEOPLE.indexOf(name) * 0.18) : unsigned(name, t("no answer yet")); };
-  box.append(h("div.beside", {}, h("h2", {}, t("See who said yes, who said no, and who has not answered")), h("p", {}, t("The stamp says how the matter ended in the room. Each line under it is the shape of what one person answered since. Press it to hear them."))),
+  box.append(h("div.beside", {}, h("h2", {}, t("See who said yes, who said no, and who has not answered")), h("p", {}, t("The stamp says how the matter ended in the room. Each line under it is the shape of what one person answered since. Press it to hear them. A yes stays in pencil until that person has said what it was for."))),
     h("div.big-sheet", {}, DECIDED.map(([is, title, what], n) => h("article.matter", {}, verdict({ status: is }, { land: true, wait: 350 + n * 420 }), h("div", {}, h("h3", {}, t(title)), h("p", {}, t(what))), h("div.sigs.four", {}, PEOPLE.map((name) => line(name, n)))))),
     h("div.row", {}, h("button.main", { type: "button", onclick: enter(3, "#answer") }, t("Answer as Raman")), h("button", { type: "button", onclick: enter(null) }, t("Open this register"))));
   seen(box.querySelector(".big-sheet"));

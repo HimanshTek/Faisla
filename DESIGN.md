@@ -35,6 +35,8 @@ Files: `static/sign.js` is the first screen, `static/home.js` the rest.
 
 `stroke()` in `static/lib.js` draws it. The loudness of the voice is measured every 40 milliseconds, silence at both ends is cut, and at most 72 steps are kept. The pen goes up for one step and down for the next, further for a louder one, and leans like handwriting. Each person has one colour of ink, and it is the same wherever their words appear.
 
+A yes is drawn in pencil, thin and grey, until the person has said what it was for. Then the same line is drawn in their ink, so an organiser can see at a glance which yeses don't count yet. A no is in ink at once.
+
 Someone who tapped a button has a name and an answer over an empty line. Someone who hasn't answered has a dotted one. So a page of signatures shows at a glance who was heard. While you listen, the line writes itself again for as long as the voice lasts.
 
 ## One meaning per material

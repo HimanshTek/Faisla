@@ -12,7 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import audio, config, pipeline, store
+from . import audio, config, consent, pipeline, store
 
 class Show:
     """One example: what everyone says, and what Faisla made of it."""
@@ -49,7 +49,8 @@ def create(which: str = "society") -> str:
     points = [store.insert("points", meeting_id=m1, **p) for p in d["points"]]
     for a in json.loads(ANSWERS.read_text(encoding="utf-8")) if d["audio"] and ANSWERS.exists() else []:
         store.insert("replies", member_id=who[a["member"]], point_id=points[a["point"]], text=a["text"], english=a["english"], intent=a["intent"], sure=a["sure"],
-                     settled=1, created=now, shape=json.dumps(a["shape"]), voice=(x.dir / a["audio"]).read_bytes())
+                     settled=1, created=now, shape=json.dumps(a["shape"]), voice=(x.dir / a["audio"]).read_bytes(),
+                     **{k: a[k] for k in ("back", "back_english", "grasp", "slip") if k in a})
     for p in d["promises"]:
         p = dict(p)
         i = p.pop("member")
@@ -141,7 +142,7 @@ def _named(x: Show, lines: list[dict]) -> dict[str, int]:
 def answers(x: Show) -> None:
     """The neighbours' spoken answers to the decisions. Bulbul speaks the script, then each one is heard and understood like any real answer."""
     d, people, out = json.loads(x.result.read_text(encoding="utf-8")), x.script["members"], []
-    for n, (who, about, text) in enumerate(x.script["answers"]):
+    for n, (who, about, text, *_) in enumerate(x.script["answers"]):
         lang, f = people[who]["lang"], x.dir / f"answer-{n}.mp3"
         at = next(i for i, p in enumerate(d["points"]) if about in p["title"].lower())
         raw = Path(tempfile.mkdtemp()) / "said.mp3"
@@ -156,6 +157,31 @@ def answers(x: Show) -> None:
             raise SystemExit("This answer was not clear enough to keep. Run it again.")
         out.append({"member": who, "point": at, "text": heard, "english": english, "intent": intent, "sure": sure, "shape": audio.shape(f), "audio": f.name})
     x.answers.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    explain(x)
+
+
+def explain(x: Show) -> None:
+    """What the neighbours who said yes said it was for. The yes itself is tried first, as it is on a letter. If that is not enough and the script
+    has them say more, Bulbul speaks it and it is heard like any real answer. Whoever says no more stays in pencil."""
+    d, people, out = json.loads(x.result.read_text(encoding="utf-8")), x.script["members"], json.loads(x.answers.read_text(encoding="utf-8"))
+    for a, (_, _, _, *more) in zip(out, x.script["answers"]):
+        for k in ("back", "back_english", "grasp", "slip"):
+            a.pop(k, None)
+        if a["intent"] != "accept":
+            continue
+        p, lang, said = d["points"][a["point"]], people[a["member"]]["lang"], a["text"]
+        sure, slip, english = consent.explained(p, said, lang)
+        if slip and more:
+            tmp = Path(tempfile.mkdtemp())
+            (tmp / "raw.mp3").write_bytes(pipeline.sarvam.speak(more[0], lang, people[a["member"]]["voice"]))
+            audio.normalise(tmp / "raw.mp3", tmp / "said.mp3")
+            said, _ = pipeline.sarvam.dictate(tmp / "said.mp3", lang, [m["name"] for m in people], "Someone says in their own words what was decided at their community meeting.")
+            shutil.rmtree(tmp, ignore_errors=True)
+            sure, slip, english = consent.explained(p, said, lang)
+        print(f"  {people[a['member']]['name']}: {said} = {english} -> {sure} {slip or 'fits'}")
+        if not slip:
+            a |= {"back": said, "back_english": english, "grasp": sure, "slip": ""}
+    x.answers.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def main() -> int:
@@ -164,6 +190,9 @@ def main() -> int:
         return 1
     x = SHOWS["ward" if "ward" in sys.argv else "society"]
     SCRIPT = x.script
+    if "--explain" in sys.argv:
+        explain(x)
+        return 0
     if "--answers" in sys.argv:
         answers(x)
         return 0

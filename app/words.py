@@ -29,6 +29,19 @@ Keep everything inside braces, such as {{name}} or {{n}}, exactly as it is, and 
 Never show whether a person is a man or a woman: choose wording that fits both, for example "{{name}} said ..." in the past.
 Keep Faisla, Sarvam, numbers and quotation marks. Do not add anything."""
 HINT = {
+        "said yes, but not yet what to": "follows a person's name: this person agreed, but has not yet said in their own words what they agreed to. Do not show gender if you can avoid it",
+        "said yes to something else": "follows a person's name: this person agreed, but had misunderstood and thought it was about a different matter. Do not show gender if you can avoid it",
+        "in pencil": "follows a person's name under their signature: written with a lead pencil, so not final yet. Ink (a pen) means final",
+        "Your yes is in pencil. Say in a few of your own words what it is for, and it is inked in.": "said politely to someone who agreed to a decision. in pencil = written with a lead pencil, not final yet. inked in = written over with a pen, so it is final. Your yes: your agreement",
+        "Your yes is in pencil. What did you say yes to?": "in pencil = written with a lead pencil, not final yet. Your yes: your agreement. The question: what was the decision you agreed to",
+        "Good. Your yes is in ink now, and it counts.": "in ink = written with a pen, so it is final. Your yes: your agreement",
+        "In pencil: {n}. A yes is inked once the person has said what it is for.": "{n} is a number of people whose agreement is not final yet. in pencil = written with a lead pencil. inked = written over with a pen, final",
+        "Yes, but still in pencil: {n}.": "{n} is a number of people whose agreement is not final yet. in pencil = written with a lead pencil",
+        "That is not what was read out, so your yes stays in pencil. Try again": "in pencil = written with a lead pencil, not final yet. read out: read aloud to you",
+        "₹18,000 from every home": "a possible answer to: what did you agree to? Every home pays ₹18,000", "A new lift": "a possible answer to: what did you agree to? Buying a new lift (elevator) for the building", "Repairing the lift, up to ₹18,000": "lift: elevator",
+        "All four said yes, and all four could say what it was for": "four people agreed, and each could explain what they had agreed to",
+        "That does not say yet what the matter is.": "to someone who only repeated yes: your words do not say what the decision is about", "They have it the wrong way round. Talk to them.": "to the organiser: this person believes the opposite of what was decided. Do not show gender",
+        "That is not how this matter stands.": "to someone who said the opposite of what was decided", "{name} said yes, but to something else. Talk to them": "a heading for the organiser: this person agreed but misunderstood what it was about. Do not show gender",
         "{n} did not understand": "a few words under a rubber stamp. {n} is how many people at the meeting said they did not understand what was being decided. It must never sound like nobody understood",
         "{names} said they did not understand this, and gave no yes after that. So it is not stamped “{stamp}”. Explain it to them, or let their letter ask them.": "said to the organiser. {names} is one or more people. Do not show gender if you can avoid it. {stamp}: the word on a rubber stamp. letter: the message each member gets",
         "{names} did not understand this in the meeting, but said yes later in their own language. If nobody else objects, you can stamp it “{stamp}”.": "said to the organiser. {names} is one or more people. Do not show gender if you can avoid it. {stamp}: the word on a rubber stamp",
@@ -134,9 +147,10 @@ def strings() -> list[str]:
     found = []
     for f in ("home.js", "app.js", "lib.js", "story.js", "desk.js", "talk.js", "nav.js", "sign.js", "facts.js", "save.js", "plan.js"):
         found += re.findall(rf"\b[tw]\(\s*{TEXT}", (config.ROOT / "static" / f).read_text(encoding="utf-8"))
-    for f in ("main.py", "audio.py", "sarvam.py", "pipeline.py"):
-        code = (config.ROOT / "app" / f).read_text(encoding="utf-8")
-        found += re.findall(rf"(?:Fail\(\d+, |_missing\(|AudioError\(|SarvamError\(|error=){TEXT}", code)
+    app = config.ROOT / "app"
+    for f in (*sorted((app / "routes").glob("*.py")), app / "audio.py", app / "sarvam.py", app / "pipeline.py"):
+        code = f.read_text(encoding="utf-8")
+        found += re.findall(rf"(?:Fail\(\d+, |\bmissing\(|AudioError\(|SarvamError\(|error=){TEXT}", code)
     code = (config.ROOT / "app" / "sarvam.py").read_text(encoding="utf-8")
     found += re.findall(rf"return {TEXT}\n", code[code.index("def _explain"):code.index("detail = ")])
     ways = json.loads((config.SAMPLE / "choices.json").read_text(encoding="utf-8"))["ways"].values()  # what Faisla wrote about each ending of the story

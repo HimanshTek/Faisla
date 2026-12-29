@@ -11,7 +11,7 @@ from datetime import date
 
 import httpx
 
-from . import changes, config, pipeline, store
+from . import config, consent, pipeline, store
 from .sarvam import SarvamError, _explain
 
 sarvam = pipeline.sarvam
@@ -89,12 +89,7 @@ def agent() -> str:
 
 # ---------------------------------------------------------------- what the agent may look at
 WHY = {"disputed": "people objected", "open": "put off", "lost": "somebody did not understand it", "agreed": "agreed in the room, but somebody has said no since"}
-
-
-def answers(p: dict) -> list[dict]:
-    """The latest answer of each member to these words. Answers to older words are left out."""
-    from .main import signs
-    return [s for s in signs(p, changes.of_item("point", p)["before"], lambda s: s) if not s["old"]]
+SAID = {consent.YES: "yes", consent.PENCIL: "yes, but has not said yet what for", consent.MIXED: "yes, but took it for something else", consent.NO: "no", consent.ASK: "a question"}
 
 
 def open_points(gid: int) -> list[dict]:
@@ -102,8 +97,8 @@ def open_points(gid: int) -> list[dict]:
     out = []
     for p in store.rows("SELECT p.*,m.held_on,m.lines,m.source,m.voices,m.group_id FROM points p JOIN meetings m ON m.id=p.meeting_id "
                         "WHERE m.group_id=? AND m.status='ready' AND m.source='audio' ORDER BY m.held_on DESC,p.first", gid):
-        given = answers(p)
-        if p["status"] != "agreed" or any(s["intent"] == "disagree" for s in given):
+        given = consent.standing(p)
+        if p["status"] != "agreed" or any(a["counts"] == consent.NO for a in given):
             out.append(p | {"why": pipeline.stands(p), "answers": given})
     return out[:10]
 
@@ -146,7 +141,7 @@ class Register:
         who, lines = pipeline.speaker(p), json.loads(p["lines"])
         a, b = max(1, p["first"] - 1), min(len(lines), p["last"] + 2, p["first"] + 24)
         return _matter(p) | {"said_in_the_meeting": [f"{who(l)}: {l['t']}" for l in lines[a - 1:b] if l["t"]] if p["source"] == "audio" else [],
-                             "answered_since": [f"{s['name']} ({ {'accept': 'yes', 'disagree': 'no', 'question': 'a question'}.get(s['intent'], s['intent']) }): {s['said']}" for s in answers(p)]}
+                             "answered_since": [f"{a['name']} ({SAID[a['counts']]}): {a['said']}" for a in consent.standing(p)]}
 
     def search_register(self, about: str) -> list[dict]:
         out = []
@@ -272,7 +267,7 @@ def checked(reg: Register, plan: list[dict]) -> list[dict]:
 # ---------------------------------------------------------------- started by the organiser, and kept until the register changes
 def print_of(gid: int) -> str:
     """Changes when anything the plan was made from changes."""
-    return hashlib.sha256(json.dumps([[[p["id"], p["title"], p["detail"], p["why"], [(s["id"], s["intent"]) for s in p["answers"]]] for p in open_points(gid)],
+    return hashlib.sha256(json.dumps([[[p["id"], p["title"], p["detail"], p["why"], [(s["id"], s["counts"]) for s in p["answers"]]] for p in open_points(gid)],
                                       [[j["id"], j["task"], j["due_date"], j["member_id"]] for j in open_jobs(gid)]]).encode()).hexdigest()
 
 

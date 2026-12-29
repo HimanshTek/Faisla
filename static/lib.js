@@ -119,11 +119,11 @@ export function hear(src, el) {
   a.onerror = () => { over(); toast(t("This audio could not be played.")); };
   a.play().catch(() => {});
 }
-/** One person's answer: the ink over their name. With a voice behind it (`src`), pressing it plays what they said. */
-export const signature = ({ who, sub, pen, shape = [], src, text, draw, wait }) => {
+/** One person's answer: the ink over their name, or pencil while a yes does not count yet. With a voice behind it (`src`), pressing it plays what they said. */
+export const signature = ({ who, sub, pen, shape = [], src, text, draw, wait, pencil }) => {
   const name = h("span", {}, h("b", {}, who), " ", h("i", {}, sub)), line = signed(shape, draw ? { draw, wait } : {});
-  return src ? h("button.sig", { type: "button", style: { "--pen": pen }, "aria-label": `${t("Hear {name}", { name: who })}: ${text || sub}`, onclick: (e) => hear(src, e.currentTarget) }, line, h("span.sig-who", {}, h("span.sig-key", {}, icon("play")), name))
-    : h("div.sig", { style: { "--pen": pen } }, line, h("span.sig-who", {}, name));
+  return src ? h("button.sig" + (pencil ? ".pencil" : ""), { type: "button", style: { "--pen": pen }, "aria-label": `${t("Hear {name}", { name: who })}: ${text || sub}`, onclick: (e) => hear(src, e.currentTarget) }, line, h("span.sig-who", {}, h("span.sig-key", {}, icon("play")), name))
+    : h("div.sig" + (pencil ? ".pencil" : ""), { style: { "--pen": pen } }, line, h("span.sig-who", {}, name));
 };
 
 /** Words nobody could follow, the way they would look in a notebook. */
@@ -146,11 +146,15 @@ export const stamp = (kind, { land, wait = 0, full } = {}) => {
   const own = ui === "en-IN" ? HINDI[kind] : t(WORD[kind]);
   return h("span.stamp." + kind + (land ? ".land" : "") + (full ? ".full" : ""), { style: { "--wait": wait + "ms", "--fit": Math.max(0.66, Math.min(1, 8.5 / own.length)) } }, h("span", { lang: ui === "en-IN" ? "hi" : null }, own), h("small", { lang: "en" }, WORD[kind]));
 };
-/** "Agreed" in a room is not yet everyone's yes. So that stamp is only an outline, marked "in the meeting", until each person has said yes for themselves. Then it is inked in full. */
+/** "Agreed" in a room is not yet everyone's yes. So that stamp is only an outline, marked "in the meeting", until each person has said yes
+    for themselves and shown that they know what to. Then it is inked in full. The rule itself is in app/consent.py. */
+export const everyone = (c) => !!c && c.yes > 0 && !(c.pencil + c.no + c.ask + c.left);
+/** What one answer comes to, in the words under a name. */
+export const SAYS = { yes: w("said yes"), pencil: w("said yes, but not yet what to"), mixed: w("said yes to something else"), no: w("said no"), ask: w("asked a question") };
 export const verdict = (p, opts) => {
   if (p.lost?.length) return h("span.stamped", {}, stamp(p.status, opts), h("span.stamp-note.open", {}, t("{n} did not understand", { n: new Set(p.lost.map((l) => l.who)).size })));
   if (p.status !== "agreed") return stamp(p.status, opts);
-  const c = p.tally, full = !!c && c.yes > 0 && !(c.no + c.ask + c.left);
+  const full = everyone(p.tally);
   return h("span.stamped", {}, stamp("agreed", { ...opts, full }), h("span.stamp-note", {}, full ? t("everyone said yes") : t("in the meeting")));
 };
 export const mini = (kind) => h("span.mini." + kind, { "aria-hidden": "true" }, { agreed: "✓", disputed: "✕", open: "?" }[kind]);

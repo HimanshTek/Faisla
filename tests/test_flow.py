@@ -20,8 +20,9 @@ os.environ |= {"VOICE_AGENT_ORG": "org1", "VOICE_AGENT_WORKSPACE": "space1", "VO
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app import config, login, pipeline, store, words  # noqa: E402
+from app import config, login, consent, pipeline, store, words  # noqa: E402
 from app.main import app  # noqa: E402
+from app.sarvam import SarvamError  # noqa: E402
 
 # These tests delete every group they can see, so they must never run on the real database or with the real key.
 if config.DATA.resolve() != TMP.resolve() or config.API_KEY != "test-key":
@@ -173,7 +174,7 @@ class Journey(Base):
             with open(REC, "rb") as f:
                 return self.ok(self.c.post(link + "/reply", data={"kind": "point", "item": pid}, files={"file": ("r", f, "audio/webm")}))["id"]
         everyone = len(self.ok(self.c.get(self.g))["members"])
-        self.assertEqual((point()["tally"], mine(suresh)["mine"]), ({"yes": 0, "no": 0, "ask": 0, "left": everyone}, None))
+        self.assertEqual((point()["tally"], mine(suresh)["mine"]), ({"yes": 0, "pencil": 0, "no": 0, "ask": 0, "left": everyone}, None))
         rid = say(suresh, "accept")
         s = point()["signs"][0]
         self.assertEqual((s["name"], s["intent"], s["voice"], s["old"]), ("Suresh Gowda", "accept", True, False))
@@ -189,7 +190,7 @@ class Journey(Base):
         self.assertEqual(self.c.get(f"{self.g}/sign/{rid}.mp3", headers={"Range": f"bytes={len(whole.content)}-"}).status_code, 416)
         # A new answer replaces the old one, and the old voice is gone.
         new = say(suresh, "disagree")
-        self.assertEqual((point()["tally"], self.c.get(f"{self.g}/sign/{rid}.mp3").status_code), ({"yes": 0, "no": 1, "ask": 0, "left": everyone - 1}, 404))
+        self.assertEqual((point()["tally"], self.c.get(f"{self.g}/sign/{rid}.mp3").status_code), ({"yes": 0, "pencil": 0, "no": 1, "ask": 0, "left": everyone - 1}, 404))
         self.assertEqual(point()["status"], "agreed")  # an answer never moves the stamp
         # If the organiser changes the decision, this was an answer to other words, and the person is asked again.
         self.ok(self.c.patch(f"{self.g}/points/{pid}", json={"title": "Repair the lift for up to ₹20,000"}))
@@ -238,28 +239,55 @@ class Journey(Base):
         self.assertEqual(self.c.get("/api/m/" + self.who("Zoya")["token"] + f"/ask/{pid}.mp3").status_code, 404)  # Bulbul has no Urdu voice
 
     def test_a_yes_can_say_what_it_is_for(self):
-        """After a yes, the person is asked what they said yes to. The organiser sees their words, and whether they fit."""
+        """After a yes, the person is asked what they said yes to. Until their words fit, the yes is in pencil and does not count."""
         mid, m = self.to_ready()
         link, pid = "/api/m/" + self.who("Suresh")["token"], m["points"][0]["id"]
         sign = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]["signs"][0]
         back = lambda text: self.c.post(f"{link}/sign/{pid}/back", data={"text": text})
         tap = lambda **more: self.ok(self.c.post(link + "/reply", data={"kind": "point", "item": pid, "intent": "accept"} | more))
+        tally = lambda: self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0]["tally"]
+        slip = lambda kind: fake.state["say"].update(grasp={"type": "noul", "noul": 0.1 if kind else 0.9}, slip={"type": "choice", "choice": kind or "knows", "confidence": 0.9, "probabilities": {kind or "knows": 0.9}})
+        talk_to = lambda: [(x["name"], x["why"], x["said"]) for x in self.ok(self.c.get(self.g))["asking"]]
         self.assertEqual(back("The lift").status_code, 409)  # there is no yes to explain yet
         tap()
-        self.assertEqual((sign()["voice"], sign()["here"], sign()["grasp"]), (False, False, None))
+        self.assertEqual((sign()["voice"], sign()["here"], sign()["counts"]), (False, False, "pencil"))
+        self.assertEqual((tally()["yes"], tally()["pencil"]), (0, 1))
         self.assertEqual(back(" ").status_code, 422)
         self.assertTrue(self.ok(back("The lift will be repaired"))["ok"])
-        self.assertEqual((sign()["back_words"], sign()["grasp"]), ("The lift will be repaired", True))
-        fake.state["say"]["grasp"] = {"type": "noul", "noul": 0.1}
-        self.assertFalse(self.ok(back("The garden"))["ok"])
-        self.assertEqual((sign()["back_words"], sign()["grasp"]), ("The garden", False))
+        self.assertEqual((sign()["back_words"], sign()["counts"], tally()["yes"], tally()["pencil"], talk_to()), ("The lift will be repaired", "yes", 1, 0, []))
+        # What is different is named, to them and to the organiser. "I just said yes" is not another matter, only not enough.
+        slip("matter")
+        self.assertEqual(self.ok(back("The garden")), {"heard": "The garden", "ok": False, "slip": "matter"})
+        self.assertEqual((sign()["back_words"], sign()["counts"], tally()["yes"], talk_to()), ("The garden", "mixed", 0, [("Suresh Gowda", "mixed", "[en] The garden")]))
+        slip("vague")
+        self.ok(back("I just said yes"))
+        self.assertEqual((sign()["counts"], talk_to()), ("pencil", []))
         # Someone without a phone answers on the organiser's. The record says so, and a new answer starts afresh.
         tap(here="true")
-        self.assertEqual((sign()["here"], sign()["back_words"], sign()["grasp"]), (True, "", None))
+        self.assertEqual((sign()["here"], sign()["back_words"], sign()["counts"]), (True, "", "pencil"))
         with open(REC, "rb") as f:
             fake.state["say"] |= {"reply": "लिफ़्ट ठीक होगी", "answer": {"english": "The lift will be repaired"}, "grasp": {"type": "noul", "noul": 0.9}}
-            self.assertEqual(self.ok(self.c.post(f"{link}/sign/{pid}/back", files={"file": ("r", f, "audio/webm")})), {"heard": "लिफ़्ट ठीक होगी", "ok": True})
+            self.assertEqual(self.ok(self.c.post(f"{link}/sign/{pid}/back", files={"file": ("r", f, "audio/webm")})), {"heard": "लिफ़्ट ठीक होगी", "ok": True, "slip": ""})
         self.assertEqual(sign()["back"], "The lift will be repaired")
+
+    def test_a_yes_that_names_the_matter_is_enough(self):
+        """Nobody is asked twice: "Yes, repair the lift" is in ink at once, a bare "yes" is not. A no never has to be explained."""
+        mid, m = self.to_ready()
+        link, pid = "/api/m/" + self.who("Suresh")["token"], m["points"][0]["id"]
+        say = lambda intent, text, slip="": fake.state["say"].update(answer={"english": text}, grasp={"type": "noul", "noul": 0.1 if slip else 0.9},
+                slip={"type": "choice", "choice": slip or "knows", "confidence": 0.9, "probabilities": {slip or "knows": 0.9}}) or self.ok(self.c.post(link + "/reply", data={"kind": "point", "item": pid, "intent": intent, "text": text}))
+        see = lambda: (lambda p: (p["signs"][0]["counts"], p["tally"]))(self.ok(self.c.get(f"{self.g}/meetings/{mid}"))["points"][0])
+        people = len(self.ok(self.c.get(self.g))["members"])
+        for intent, text, slip, counts in (("accept", "Yes, repair the lift", "", "yes"), ("accept", "Yes", "vague", "pencil"), ("disagree", "No", "vague", "no")):
+            say(intent, text, slip)
+            self.assertEqual(see(), (counts, {k: int(k == counts) for k in ("yes", "pencil", "no", "ask")} | {"left": people - 1}))
+        # Prism once let ₹80,000 pass for ₹18,000, so a figure the decision does not have keeps a yes in pencil whatever Prism says.
+        lift = {"title": "Repair the lift for up to ₹18,000", "detail": "Two quotes first"}
+        self.assertEqual([consent.other_amount(lift, w) for w in ("लिफ्ट के लिए ₹80,000", "Repair it for ₹18,000, 2 quotes", "Repair the lift")], [True, False, False])
+        # If Prism cannot be reached, the yes is still saved. It waits in pencil.
+        with mock.patch("app.consent.explained", side_effect=SarvamError("The line is busy.")):
+            say("accept", "Yes, repair the lift")
+        self.assertEqual(see()[0], "pencil")
 
     def test_a_no_after_the_meeting_comes_up_at_the_next_one(self):
         mid, m = self.to_ready()
@@ -324,8 +352,10 @@ class Trust(Base):
         self.assertIn("NOT settled yet, because one person or more in the meeting said they did not understand it: " + p["title"], pipeline.facts(row, None))
         self.assertIn("NOT settled yet", pipeline.summary_facts(row))
         self.assertIn("This is not settled yet, because one person or more did not understand it: " + p["title"], pipeline.plain_brief(row, None, "en-IN"))
-        # A yes from that person counts, and still does when the organiser then stamps the same words Agreed.
+        # A bare yes from the person who did not follow is not enough. Once they have said what it is for it counts, and still does when the organiser then stamps the same words Agreed.
         self.ok(self.c.post(f"/api/m/{self.who(name)['token']}/reply", data={"kind": "point", "item": p["id"], "intent": "accept"}))
+        self.assertEqual((point()["tally"]["yes"], point()["tally"]["pencil"]), (0, 1))
+        self.ok(self.c.post(f"/api/m/{self.who(name)['token']}/sign/{p['id']}/back", data={"text": p["title"]}))
         self.ok(self.c.patch(f"{self.g}/points/{p['id']}", json={"status": "agreed"}))
         p = point()
         self.assertEqual((p["status"], p["lost"], p["signs"][0]["old"], p["tally"]["yes"]), ("agreed", [], False, 1))

@@ -1,7 +1,7 @@
 // Every screen except the front page: setting up, the organiser's desk, one meeting, and each member's letters.
 import { castBar, keepLink, loginPage } from "./desk.js";
 import { CONFIG, NO_MIC, names, act, api, app, ask, canRecord, choose, clock, cloth, copy, day, drawWave, evidence, filePick, glyph, h, halt, hear, hush, icon, isPlaying, lang, langButton, langPicker, ink, mini, onLang, onlyVoice, onTick, part,
-  plainCloth, playButton, safe, said, show, signature, sleep, slip, stamp, startRecording, sure, thread, thud, toast, today, upload, verdict, WORD } from "./lib.js";
+  plainCloth, playButton, safe, said, SAYS, show, signature, sleep, slip, stamp, startRecording, sure, thread, thud, toast, today, upload, verdict, WORD } from "./lib.js";
 import { firstLang, recall, remember, sayIn, setLang, t, ui, w } from "./i18n.js";
 import { facts } from "./facts.js";
 import { home } from "./home.js";
@@ -133,7 +133,11 @@ const removed = (x) => [struck(x), h("p.changed", {}, t("The organiser removed t
 const removedPoint = (p) => h("li.gone", {}, stamp(p.status), h("div.entry", {}, removed({ ...p, status: null })));
 
 // ---------------------------------------------------------------- what each person answered to a decision
-const SAID = { accept: w("said yes"), disagree: w("said no"), question: w("asked a question") }, MINE = { accept: w("You said yes"), disagree: w("You said no"), question: w("You asked a question") };
+const PENCIL = new Set(["pencil", "mixed"]);
+/** What was different when somebody said a decision back: first as they read it, then as the organiser does. */
+const DIFFERS = { matter: w("That sounds like another matter."), amount: w("The amount or the date you said is not the one written here."), outcome: w("That is not how this matter stands."), vague: w("That does not say yet what the matter is.") };
+const MIXUP = { matter: w("That is another matter. Talk to them."), amount: w("The amount or the date is different. Talk to them."), outcome: w("They have it the wrong way round. Talk to them.") };
+const MINE = { accept: w("You said yes"), disagree: w("You said no"), question: w("You asked a question") };
 let signedNow = null; // the decision just signed, so only that signature writes itself
 
 /** Ask about earlier meetings by voice or by typing. What comes back is the record itself with its stamp and its sound, never a sentence made up by a model. */
@@ -235,7 +239,7 @@ async function group(token) {
 
   const adding = CONFIG.live ? addMeeting(token, g) : noKey();
   const waits = g.meetings.filter((m) => ["naming", "review"].includes(m.status)).map((m) => h("a.needs", { href: `/g/${token}/meeting/${m.id}` }, icon("stamp"), h("span", {}, h("strong", {}, t(STATE[m.status])), h("span", {}, m.title))));
-  const asking = g.asking.map((x) => h("a.needs", { href: `/g/${token}/meeting/${x.meeting_id}#p${x.point_id}` }, icon("ask"), h("span", {}, h("strong", {}, t("{name} has a question", { name: x.name })), h("span", { dir: "auto" }, x.said ? `“${x.said}”` : x.title))));
+  const asking = g.asking.map((x) => h("a.needs", { href: `/g/${token}/meeting/${x.meeting_id}#p${x.point_id}` }, icon("ask"), h("span", {}, h("strong", {}, x.why === "mixed" ? t("{name} said yes, but to something else. Talk to them", { name: x.name }) : t("{name} has a question", { name: x.name })), h("span", { dir: "auto" }, x.said ? `“${x.said}”` : x.title))));
   const promises = [waits, asking, saveNote(token, g), top(pending.length ? t("Jobs still to do") : t("No jobs pending"), { fig: pending.length, tools: pending.length || g.contested ? button("", t("Open the next meeting with these"), readOut) : null }),
     pending.length ? h("ul.slips", {}, pending.map(promise)) : h("p.big-words", {}, g.promises.length ? t("Everything promised so far is done.") : t("When someone takes on a job in a meeting, their slip appears here and stays until it is done.")),
     done.length ? h("details.gap", {}, h("summary", {}, t("Done: {n}", { n: done.length })), h("ul.slips", {}, done.map(promise))) : null];
@@ -541,7 +545,7 @@ function record(token, m, g, reload, again) {
   /** Somebody said out loud that they did not follow, and the matter was closed over their head. Their own words stand under the decision until they answer for themselves. */
   const lost = (p) => {
     if (!p.lost?.length) return null;
-    const who = [...new Set(p.lost.map((l) => l.who))], now = p.signs.filter((s) => s.intent === "accept" && !s.old).map((s) => s.name), all = who.every((n) => now.includes(n));
+    const who = [...new Set(p.lost.map((l) => l.who))], now = p.signs.filter((s) => s.counts === "yes" && !s.old).map((s) => s.name), all = who.every((n) => now.includes(n));
     return h("div.lost-them", {}, h("p.flag", {}, all ? t("{names} did not understand this in the meeting, but said yes later in their own language. If nobody else objects, you can stamp it “{stamp}”.", { names: names(who), stamp: t("Agreed") })
       : t("{names} said they did not understand this, and gave no yes after that. So it is not stamped “{stamp}”. Explain it to them, or let their letter ask them.", { names: names(who), stamp: t("Agreed") })), p.lost.map((l) => said([l], t("Show more"), { voices: pens, open: true, known })));
   };
@@ -557,11 +561,11 @@ function record(token, m, g, reload, again) {
   /** Under each decision, a line for everyone: signed with their voice, answered with a tap, or still empty. */
   const signs = (p) => {
     const n = g.members.length - p.tally.left;
-    return h("div.given", {}, h("p.given-count", {}, n ? t("{n} of {all} have answered", { n, all: g.members.length }) : t("Nobody has answered this yet")), h("div.sigs.four", {}, g.members.map((x) => {
+    return h("div.given", {}, h("p.given-count", {}, n ? t("{n} of {all} have answered", { n, all: g.members.length }) : t("Nobody has answered this yet")), p.tally.pencil ? h("p.gist.pencil-note", {}, t("In pencil: {n}. A yes is inked once the person has said what it is for.", { n: p.tally.pencil })) : null, h("div.sigs.four", {}, g.members.map((x) => {
       const s = p.signs.find((y) => y.member_id === x.id), who = x.name;
       if (!s) return h("div", {}, signature({ who, sub: t("no answer yet") }), button(".plain.noprint", t("Ask"), act(() => share(x, g.name)), { "aria-label": t("Ask {name}", { name: x.name }) }));
-      return h("div" + (s.old ? ".stale" : ""), {}, signature({ who, sub: t(SAID[s.intent]), pen: ink(seat(x.id)), shape: s.shape, text: s.said, src: s.voice ? `/api${base}/sign/${s.id}.mp3` : null }), s.said ? h("p.gist", { dir: "auto" }, `“${s.said}”`) : null, s.voice ? null : h("p.gist", {}, s.words ? t("Typed, so there is no voice") : t("Tapped a button, so there is no voice")), s.here ? h("p.gist", {}, t("Given on the organiser’s phone")) : null,
-        s.back ? h("p.gist", {}, t("Asked what it was about:"), h("span", { dir: "auto" }, ` “${s.back}”`), s.grasp ? null : h("strong", {}, " ", t("That is something else. Talk to them."))) : null,
+      return h("div" + (s.old ? ".stale" : ""), {}, signature({ who, sub: t(SAYS[s.counts]), pencil: PENCIL.has(s.counts), pen: ink(seat(x.id)), shape: s.shape, text: s.said, src: s.voice ? `/api${base}/sign/${s.id}.mp3` : null }), s.said ? h("p.gist", { dir: "auto" }, `“${s.said}”`) : null, s.voice ? null : h("p.gist", {}, s.words ? t("Typed, so there is no voice") : t("Tapped a button, so there is no voice")), s.here ? h("p.gist", {}, t("Given on the organiser’s phone")) : null,
+        s.back && s.back !== s.said ? h("p.gist", {}, t("Asked what it was about:"), h("span", { dir: "auto" }, ` “${s.back}”`), s.counts === "mixed" ? h("strong", {}, " ", t(MIXUP[s.slip] || MIXUP.matter)) : null) : null,
         s.old ? h("p.gist", {}, t("This was before you changed the decision")) : null);
     })));
   };
@@ -593,7 +597,7 @@ function record(token, m, g, reload, again) {
   const approve = () => (m.status !== "review" ? null : h("div.note.noprint.row.approve", {}, h("p", {}, page ? t("Is every slip right?") : t("Are the stamps and the jobs right? Then Faisla writes each person’s letter.")),
     button(".main", page ? t("Looks right, add them") : t("Looks right, write the letters"), send, { disabled: !live })));
   const short = inShort(token, m);
-  const decided = page && !m.points.length && !m.removed.length ? null : [top(t("What was decided, and what was not"), { fig: m.points.length, tools: [m.points.length ? missed : null, button(".plain", t("Print this record"), () => print())] }), short, m.status === "ready" && !page && m.points.length ? h("p.soft.noprint", {}, t("A stamp says how the matter ended in the meeting. “{agreed}” is inked in full once everyone has said yes for themselves.", { agreed: t("Agreed") })) : null, m.points.length || m.removed.length ? h("ul.entries", {}, m.points.map(point), m.removed.map(removedPoint))
+  const decided = page && !m.points.length && !m.removed.length ? null : [top(t("What was decided, and what was not"), { fig: m.points.length, tools: [m.points.length ? missed : null, button(".plain", t("Print this record"), () => print())] }), short, m.status === "ready" && !page && m.points.length ? h("p.soft.noprint", {}, t("A stamp says how the matter ended in the meeting. “{agreed}” is inked in full once everyone has said yes for themselves, and could say what to.", { agreed: t("Agreed") })) : null, m.points.length || m.removed.length ? h("ul.entries", {}, m.points.map(point), m.removed.map(removedPoint))
       : h("div.stack", {}, h("p", {}, t("No decisions were found. If there were some, look again, or add them from the transcript.")), h("div.row", {}, m.status === "review" && live ? button(".main", t("Look again"), again) : null, missed)), page ? null : approve()];
   const jobs = [top(t("Who will do what"), { fig: m.promises.length }), m.promises.length ? h("ul.slips", {}, m.promises.map(job)) : h("p.big-words", {}, t("Nobody took on a job.")),
     m.removed_jobs.length ? h("ul.sheet.lost", {}, m.removed_jobs.map((x) => h("li", {}, removed(x)))) : null, page ? approve() : null, m.updates.length ? [h("h3.next", {}, t("Earlier jobs")), h("ul.rows", {}, m.updates.map(old))] : null];
@@ -644,24 +648,25 @@ async function member(token) {
     return box;
   }
   const proof = (kind, x, has, cls = "") => { const box = said(x.quote, t("Read what was said"), { still: !has, known: latest && (latest.points.includes(x) || kind !== "point") ? known : null, meaning: d.live && `${base}/meaning/${kind}/${x.id}`, by: kind === "promise" ? d.name : null }); return evidence(has && x.quote.length ? playButton(`/api${base}/clip/${kind}/${x.id}.mp3`, t("Hear the moment"), { name: x.title || x.task, cls, quote: x.quote, follow: (s) => box.follow(s) }) : null, box); };
-  /** Everyone who says yes is asked what they said yes to. That is what the headline of the site promises. */
+  /** Everyone who says yes is asked what they said yes to, unless they already said so. Until it fits, the yes is in pencil. That is what the headline of the site promises. */
   const sayBack = (p) => {
     const s = p.mine, send = async (name, value) => {
       const f = new FormData(); f.append(name, value, ...(name === "file" ? ["back"] : []));
       const r = await api(`${base}/sign/${p.id}/back`, { method: "POST", body: f });
-      if (r.ok) toast(t("Good. The organiser can see that you know what you said yes to."));
+      if (r.ok) { toast(t("Good. Your yes is in ink now, and it counts.")); thud(); }
+      signedNow = p.id;
       await reload(); showMine(p.id);
       return false;
     };
     const words = h("input", { maxlength: 300 }), again = h("div.wide");
-    const box = h("div.wide.say-back", {}, h("h4", {}, t("What did you say yes to?")), h("p.small", {}, t("Say it in your own words. A few are enough.")),
+    const box = h("div.wide.say-back", {}, h("h4", {}, t("What did you say yes to?")), h("p.small", {}, t("Your yes is in pencil. Say in a few of your own words what it is for, and it is inked in.")),
       canRecord() ? talk(t("Say it in your own words"), (blob) => send("file", blob)) : null,
       h("form.inline", { onsubmit: act(async () => { if (!words.value.trim()) throw new Error(t("Say or type it in your own words.")); await send("text", words.value); }) }, h("label", {}, t("Or type it"), words), h("button", {}, t("Send"))));
     if (!s.back_words) return d.live ? box : null;
     const mine = h("p", {}, t("What you said it was about:"), h("span", { dir: "auto" }, ` “${s.back_words}”`));
-    if (s.grasp) return h("div.wide", {}, mine);
+    if (s.counts === "yes") return s.back_words === s.words ? null : h("div.wide", {}, mine);
     again.append(box);
-    return h("div.wide", {}, mine, h("p.flag", {}, t("That sounds like something else. Hear the question again, then change your answer or say it once more.")), d.live && speaks ? h("button", { type: "button", onclick: (e) => hear(`/api${base}/ask/${p.id}.mp3`, e.currentTarget) }, icon("play"), t("Hear the question")) : null, again);
+    return h("div.wide", {}, mine, h("p.flag", {}, t(DIFFERS[s.slip] || DIFFERS.matter), " ", t("Hear the question again, then say it once more or change your answer.")), d.live && speaks ? h("div.row", {}, h("button", { type: "button", onclick: (e) => hear(`/api${base}/ask/${p.id}.mp3`, e.currentTarget) }, icon("play"), t("Hear the question"))) : null, again);
   };
   /** "I have a question" is the button for people who did not follow, so the page has to ask what the question is. It is saved either way. */
   const askWhat = (p) => {
@@ -682,22 +687,23 @@ async function member(token) {
   const speaks = CONFIG.langs.find((l) => l.code === d.lang)?.speaks;
   /** The question, then this person's own answer to it. Nobody else's name is shown: only how many said what. */
   const sign = (p, first) => {
-    const s = p.mine, c = p.tally, fresh = s && !s.old, others = c.yes + c.no + c.ask ? h("p.gist", {}, t("Yes: {yes}. No: {no}. No answer yet: {left}.", { yes: c.yes, no: c.no, left: c.left }), p.status === "agreed" && c.no ? " " + t("Somebody has said no since the meeting, so this comes up again at the next one.") : "") : null;
+    const s = p.mine, c = p.tally, fresh = s && !s.old, others = c.yes + c.pencil + c.no + c.ask ? h("p.gist", {}, t("Yes: {yes}. No: {no}. No answer yet: {left}.", { yes: c.yes, no: c.no, left: c.left }), c.pencil ? " " + t("Yes, but still in pencil: {n}.", { n: c.pencil }) : "", p.status === "agreed" && c.no ? " " + t("Somebody has said no since the meeting, so this comes up again at the next one.") : "") : null;
     const ask = d.live && speaks ? h("button", { type: "button", onclick: (e) => hear(`/api${base}/ask/${p.id}.mp3`, e.currentTarget) }, icon("play"), t("Hear the question")) : null;
     const missed = p.missed ? h("p.flag", {}, p.missed === "you" ? t("You said in the meeting that you did not understand this. That is why it is not settled yet.") : t("One person or more said in the meeting that they did not understand this. That is why it is not settled yet.")) : null;
     const undecided = p.status !== "agreed", later = h("div.wide", {}, button("", t("Answer"), () => later.replaceWith(answers("point", p.id, undecided)))); // one question at a time: the first is open, the others wait
     if (!fresh) return h("div.wide.sign-here", { "data-sign": p.id }, missed, s?.old ? h("p.flag", {}, t("The organiser changed this after you answered. Please answer again.")) : null, h("div.row", {}, h("h4", {}, undecided ? t("The group has not decided this yet. Should it be done?") : t("Do you agree?")), ask), first ? answers("point", p.id, undecided) : later, others);
-    const now = signedNow === p.id, box = h("div.wide.sign-here", { "data-sign": p.id }, h("div.sigs.four", {}, signature({ who: d.name, sub: "", pen: "var(--ink)", shape: s.shape, text: s.words, src: s.voice ? `/api${base}/sign/${s.id}.mp3` : null, draw: now && 0.9, wait: 0.2 })), h("p", {}, h("strong", {}, t(MINE[s.intent])), s.words ? ` “${s.words}”` : ""), s.intent === "accept" ? sayBack(p) : s.intent === "question" && !s.words && d.live ? askWhat(p) : null, others,
+    const now = signedNow === p.id, box = h("div.wide.sign-here", { "data-sign": p.id }, h("div.sigs.four", {}, signature({ who: d.name, sub: PENCIL.has(s.counts) ? t("in pencil") : "", pencil: PENCIL.has(s.counts), pen: "var(--ink)", shape: s.shape, text: s.words, src: s.voice ? `/api${base}/sign/${s.id}.mp3` : null, draw: now && 0.9, wait: 0.2 })), h("p", {}, h("strong", {}, t(MINE[s.intent])), s.words ? ` “${s.words}”` : ""), s.intent === "accept" ? sayBack(p) : s.intent === "question" && !s.words && d.live ? askWhat(p) : null, others,
       h("div.row", {}, button(".plain", t("Change my answer"), () => { box.replaceChildren(h("h4", {}, undecided ? t("The group has not decided this yet. Should it be done?") : t("Do you agree?")), answers("point", p.id, undecided)); }), button(".plain", t("Take it back"), act(async () => { await api(`${base}/sign/${p.id}`, { method: "DELETE" }); toast(t("Your answer was deleted, and your voice with it.")); await reload(); }))));
     return box;
   };
   let unanswered = 0;
+  const waiting = (p) => !p.mine || p.mine.old || (d.live && PENCIL.has(p.mine.counts)); // a yes in pencil still waits for its few words
   /** Right under the letter: what this person has not answered yet, one matter at a time. Otherwise somebody hears the news and closes the page without ever being asked. */
   const asks = (m) => {
     if (!m?.points.length) return null;
-    const left = m.points.filter((p) => !p.mine || p.mine.old), just = m.points.find((p) => p.id === signedNow && p.mine && !p.mine.old);
+    const just = m.points.find((p) => p.id === signedNow && p.mine && !p.mine.old), left = m.points.filter((p) => p !== just && waiting(p));
     const matter = (p) => h("div.asked", {}, h("h3", {}, p.title), p.detail ? h("p", {}, p.detail) : null, sign(p, true));
-    return h("section.asks", {}, just ? matter(just) : null, left.length ? [h("h2", {}, t("What do you say?")), left.length > 1 ? h("p.soft", {}, t("Matters waiting for your answer: {n}. Here is the first.", { n: left.length })) : null, matter(left[0])] : h("p.big-words", {}, t("You have answered everything from this meeting.")),
+    return h("section.asks", {}, just ? matter(just) : null, just && waiting(just) ? null : left.length ? [h("h2", {}, t("What do you say?")), left.length > 1 ? h("p.soft", {}, t("Matters waiting for your answer: {n}. Here is the first.", { n: left.length })) : null, matter(left[0])] : h("p.big-words", {}, t("You have answered everything from this meeting.")),
       button(".plain", t("See everything from the meeting"), () => openPart("meeting")));
   };
   const decisions = (m) => h("div", {}, h("ul.entries", {}, m.points.map((p) => h("li", { id: "d" + p.id }, verdict(p), h("div.entry", {}, h("h3", { id: (!p.mine || p.mine.old) && !unanswered ? "answer" : null }, p.title), p.detail ? h("p", {}, p.detail) : null, history(p), proof("point", p, m.has_audio), sign(p, (!p.mine || p.mine.old) && !unanswered++)))), m.removed.map(removedPoint)));
@@ -732,7 +738,7 @@ async function member(token) {
   const wiped = latest && gone.length ? h("div.note", {}, gone) : null;
   const some = latest || d.jobs.length || d.lost.length, left = d.jobs.filter((j) => j.status !== "done").length, todo = !some ? null : [top(t("What you said you would do"), { fig: left }), d.jobs.length ? h("ul.slips", {}, d.jobs.map(job)) : h("p.big-words", {}, t("You have nothing to do from these meetings.")),
     d.lost.length ? h("ul.sheet.lost", {}, d.lost.map((x) => h("li", {}, x.moved ? [struck(x), h("p.changed", {}, t("The organiser gave this job to someone else on {date}.", { date: when(x.on) }))] : removed(x)))) : null];
-  const toAnswer = latest?.points.filter((p) => !p.mine || p.mine.old).length || 0;
+  const toAnswer = latest?.points.filter(waiting).length || 0;
   const happened = latest && latest.points.length + latest.removed.length ? [top(t("What happened in the meeting"), { fig: latest.points.length }), latest.summary ? h("p.short", { dir: "auto" }, latest.summary) : null, decisions(latest)] : null, question = d.live && latest ? askRecord(base) : null;
   const past = !older.length ? null : h("div.past", {}, older.map((m) => h("section", {}, h("article.letter", {}, h("div.front", {}, h("h2", {}, day(m.held_on)), postmark(m.held_on)), h("div.fold"), inside(m)), m.points.length + m.removed.length ? h("details", {}, h("summary", {}, t("What happened in the meeting")), m.summary ? h("p.short", { dir: "auto" }, m.summary) : null, decisions(m)) : null)));
   show(book({ kind: ".member", account: false, language: langButton(change), back: d.cast ? wayBack("/", t("Leave the example")) : null, label: [h("strong", {}, d.name), h("p", {}, d.group)], over: d.cast ? castBar(d.cast, token) : null,

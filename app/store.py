@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS replies(
   promise_id INTEGER REFERENCES promises(id) ON DELETE CASCADE,
   text TEXT NOT NULL, english TEXT NOT NULL, intent TEXT NOT NULL, sure REAL NOT NULL,
   settled INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, shape TEXT NOT NULL DEFAULT '', voice BLOB,
-  here INTEGER NOT NULL DEFAULT 0, back TEXT NOT NULL DEFAULT '', back_english TEXT NOT NULL DEFAULT '', grasp REAL);
+  here INTEGER NOT NULL DEFAULT 0, back TEXT NOT NULL DEFAULT '', back_english TEXT NOT NULL DEFAULT '', grasp REAL, slip TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS asked(
   point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE, lang TEXT NOT NULL,
   source TEXT NOT NULL, voice BLOB NOT NULL, PRIMARY KEY(point_id, lang));
@@ -99,7 +99,7 @@ def init() -> None:
     db().executescript(SCHEMA)
     have = {r["name"] for r in rows("PRAGMA table_info(replies)")}
     for name, kind in (("shape", "TEXT NOT NULL DEFAULT ''"), ("voice", "BLOB"), ("here", "INTEGER NOT NULL DEFAULT 0"), ("back", "TEXT NOT NULL DEFAULT ''"),
-                       ("back_english", "TEXT NOT NULL DEFAULT ''"), ("grasp", "REAL")):  # a database from before answers were signed
+                       ("back_english", "TEXT NOT NULL DEFAULT ''"), ("grasp", "REAL"), ("slip", "TEXT NOT NULL DEFAULT ''")):  # a database from before answers were signed
         if name not in have:
             run(f"ALTER TABLE replies ADD COLUMN {name} {kind}")
 
